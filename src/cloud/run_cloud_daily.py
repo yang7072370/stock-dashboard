@@ -13,6 +13,11 @@ import requests
 import yaml
 
 from src.analysis.macro_schema import load_sector_mapping
+from src.cloud.gas_bridge import (
+    fetch_briefings_via_gas,
+    fetch_watchlist_csv_via_gas,
+    send_email_via_gas,
+)
 from src.cloud.gemini_analyst import (
     extract_macro_context_with_gemini,
     generate_commentary_with_gemini,
@@ -72,6 +77,8 @@ def _restore_historical_site_dates(existing_site_dir: Path, reports_root: Path) 
 
 def main() -> None:
     run_date = os.environ.get("RUN_DATE") or _taipei_today()
+    gas_url = os.environ.get("GAS_BRIDGE_URL", "").strip()
+    gas_secret = os.environ.get("GAS_BRIDGE_SECRET", "").strip()
     gmail_addr = os.environ.get("GMAIL_ADDRESS", "").strip()
     gmail_pwd = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -81,34 +88,48 @@ def main() -> None:
     # 0. Preserve historical dated dashboards from gh-pages if checked out
     _restore_historical_site_dates(existing_site, ROOT_DIR / "reports")
 
-    # 1. Sync Watchlist CSV from Google Sheets Publish-to-Web URL if configured
-    if watchlist_csv_url:
-        _download_watchlist_csv_url(watchlist_csv_url, ROOT_DIR / "data" / "watchlist_remote.csv")
+    # 1. Sync Watchlist CSV (prefer private Google Apps Script bridge, fallback to CSV URL)
+    remote_wl_csv = ROOT_DIR / "data" / "watchlist_remote.csv"
+    synced_wl = False
+    if gas_url and gas_secret:
+        try:
+            synced_wl = fetch_watchlist_csv_via_gas(gas_url, gas_secret, remote_wl_csv)
+        except Exception as exc:
+            logger.warning("GAS watchlist sync failed (%s); checking fallback.", exc)
+    if not synced_wl and watchlist_csv_url:
+        _download_watchlist_csv_url(watchlist_csv_url, remote_wl_csv)
 
-    # 2. Fetch Gmail daily briefings via IMAP + extract macro_context.json via Gemini API
+    # 2. Fetch Gmail daily briefings (prefer GAS bridge, fallback to IMAP) + extract macro via Gemini
     macro_path = ROOT_DIR / "data" / "briefings" / f"{run_date}_macro.json"
     macro_path.parent.mkdir(parents=True, exist_ok=True)
-    if gmail_addr and gmail_pwd and gemini_key:
+    briefings: list[dict[str, str]] = []
+    if gas_url and gas_secret:
+        try:
+            briefings = fetch_briefings_via_gas(gas_url, gas_secret)
+        except Exception as exc:
+            logger.warning("GAS briefing fetch failed (%s).", exc)
+    elif gmail_addr and gmail_pwd:
         try:
             briefings = fetch_recent_briefings_imap(gmail_addr, gmail_pwd)
-            if briefings:
-                sector_map = load_sector_mapping(ROOT_DIR / "config" / "sector_mapping.yaml")
-                macro_ctx = extract_macro_context_with_gemini(
-                    api_key=gemini_key,
-                    briefings=briefings,
-                    valid_themes=sector_map,
-                    run_date=run_date,
-                )
-                macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
-                logger.info("Extracted macro context from %d Gmail briefings", len(briefings))
-            else:
-                logger.warning("No recent Gmail briefings matched; running quantitative baseline.")
-                macro_path = None
+        except Exception as exc:
+            logger.warning("IMAP briefing fetch failed (%s).", exc)
+
+    if briefings and gemini_key:
+        try:
+            sector_map = load_sector_mapping(ROOT_DIR / "config" / "sector_mapping.yaml")
+            macro_ctx = extract_macro_context_with_gemini(
+                api_key=gemini_key,
+                briefings=briefings,
+                valid_themes=sector_map,
+                run_date=run_date,
+            )
+            macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
+            logger.info("Extracted macro context from %d Gmail briefings", len(briefings))
         except Exception as exc:
             logger.warning("Macro extraction step failed (%s); falling back to quantitative baseline.", exc)
             macro_path = None
     else:
-        logger.info("GMAIL/GEMINI secrets incomplete; skipping live macro extraction.")
+        logger.info("Briefings or GEMINI_API_KEY not available; running quantitative baseline.")
         macro_path = macro_path if macro_path.exists() else None
 
     # 3. Run full TW/US quantitative screening pipeline
@@ -116,7 +137,7 @@ def main() -> None:
         macro_path=macro_path,
         markets=["TW", "US"],
         quick_test=os.environ.get("QUICK_TEST", "").lower() == "true",
-        no_gdrive_sync=True,  # Cloud runner uses WATCHLIST_CSV_URL or config/watchlist.yaml
+        no_gdrive_sync=True,  # Cloud runner uses GAS bridge, WATCHLIST_CSV_URL, or config/watchlist.yaml
         run_date=run_date,
     )
 
@@ -137,16 +158,21 @@ def main() -> None:
     site_res = build_static_site(ROOT_DIR / "reports", ROOT_DIR / "site")
     logger.info("Static site ready with %d dates: %s", len(site_res["dates"]), site_res["dates"][:5])
 
-    # 5. Send HTML Daily Report directly to Gmail via SMTP SSL
-    if gmail_addr and gmail_pwd:
+    # 5. Send HTML Daily Report directly to Gmail (prefer GAS bridge, fallback to SMTP)
+    html_body = outputs["email_html"].read_text(encoding="utf-8")
+    subject = f"【AI選股日報】{run_date} 台美股雙軌綜合選股與追蹤健檢"
+    if gas_url and gas_secret:
         try:
-            html_body = outputs["email_html"].read_text(encoding="utf-8")
-            subject = f"【AI選股日報】{run_date} 台美股雙軌綜合選股與追蹤健檢"
+            send_email_via_gas(gas_url, gas_secret, subject, html_body)
+        except Exception as exc:
+            logger.warning("GAS email delivery failed: %s", exc)
+    elif gmail_addr and gmail_pwd:
+        try:
             send_html_email_smtp(gmail_addr, gmail_pwd, subject, html_body)
         except Exception as exc:
             logger.warning("SMTP email delivery failed: %s", exc)
     else:
-        logger.info("GMAIL_ADDRESS / GMAIL_APP_PASSWORD not set; skipping SMTP email delivery.")
+        logger.info("No email bridge or SMTP credentials set; skipping email delivery.")
 
 
 if __name__ == "__main__":
