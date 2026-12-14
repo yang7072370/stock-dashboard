@@ -44,5 +44,5 @@ report:
   email_top_n: 6
   output_dir: reports
   gdrive_watchlist_file_id: 1vx3cHKfHEg2ok6hUs-idYPeOBMDpzcT86NO9EWx9ChI
-  gdrive_watchlist_url: https://docs.google.com/spreadsheets/d/1vx3cHKfHEg2ok6hUs-idYPeOBMDpzcT86NO9EWx9ChI/edit?usp=drivesdk
+  gdrive_watchlist_url: https://github.com/yang7072370/stock-dashboard/edit/main/config/watchlist.yaml
   mobile_dashboard_url: https://yang7072370.github.io/stock-dashboard/
