@@ -1,0 +1,48 @@
+project:
+  name: 台美股雙軌綜合選股系統
+  timezone: Asia/Taipei
+universe:
+  tw:
+    twse_top_n: 350
+    tpex_top_n: 150
+    min_price: 10.0
+    min_daily_turnover: 30000000
+    finmind_enrich_top_n: 40
+  us:
+    include_sp500: true
+    include_nasdaq100: true
+    min_price: 5.0
+    min_avg_dollar_vol: 50000000
+    fundamental_deep_top_n: 120
+cache:
+  db_path: data/market_cache.db
+  price_ttl_hours: 12
+  fundamental_ttl_days: 7
+  universe_ttl_days: 7
+scoring:
+  swing:
+    weights:
+      technical: 0.45
+      chips: 0.35
+      fundamental: 0.1
+      macro_scale: 1.0
+    filters:
+      max_bias_20d: 0.18
+      min_technical_score: 50
+      min_fundamental_floor: 30
+  core:
+    weights:
+      fundamental: 0.55
+      technical: 0.2
+      chips: 0.15
+      macro_scale: 1.0
+    filters:
+      min_fundamental_score: 55
+      require_positive_eps: true
+report:
+  top_n_per_track: 12
+  email_top_n: 6
+  output_dir: reports
+  gdrive_watchlist_file_id: 1vx3cHKfHEg2ok6hUs-idYPeOBMDpzcT86NO9EWx9ChI
+  gdrive_watchlist_url: https://docs.google.com/spreadsheets/d/1vx3cHKfHEg2ok6hUs-idYPeOBMDpzcT86NO9EWx9ChI/edit?usp=drivesdk
+  mobile_dashboard_url: https://yang7072370.github.io/stock-dashboard/
