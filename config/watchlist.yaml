@@ -1,5 +1,6 @@
-# 必檢追蹤名單與排除名單（本地備份；每次執行會優先與 Google Drive「AI選股_追蹤名單」同步合併）
-# 支援在手機 Google 試算表 App 隨時增刪修改
+# 📱 手機追蹤名單（GitHub 直接編輯存檔，隔日早上 08:15 雲端排程自動生效！）
+# 新增標的只要照下方格式複製四行，填好 market (TW 或 US)、ticker (代號)、name、note 後按右上角 Commit changes 即可。
+
 watch:
   - market: TW
     ticker: "2330"
@@ -14,4 +15,5 @@ watch:
     name: "Tesla"
     note: "核心關注"
 
+# 若有不想出現在榜單中的標的，可直接列在下方 exclude（例如 - "1234" 或 - "SMCI"）
 exclude: []
