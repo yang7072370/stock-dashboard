@@ -11,7 +11,78 @@ import requests
 
 logger = logging.getLogger("cloud.gemini")
 
-DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
+DEFAULT_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-3-flash-preview"]
+_DISCOVERED_MODELS_CACHE: list[str] | None = None
+
+_SKIP_MODEL_KEYWORDS = (
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "audio",
+    "image",
+    "robotics",
+    "computer-use",
+    "aqa",
+    "bisheng",
+    "learnlm",
+    "gemma",
+    "deep-research",
+)
+
+
+def discover_available_models(api_key: str, timeout: int = 20) -> list[str]:
+    """Query Gemini API /v1beta/models to auto-select the newest live Flash models."""
+    global _DISCOVERED_MODELS_CACHE
+    if _DISCOVERED_MODELS_CACHE is not None:
+        return list(_DISCOVERED_MODELS_CACHE)
+
+    try:
+        resp = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"key": api_key, "pageSize": 100},
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        models_raw = resp.json().get("models", [])
+    except Exception as exc:
+        logger.warning("Gemini model discovery failed (%s); using fallback list.", exc)
+        return list(DEFAULT_MODELS)
+
+    candidates: list[str] = []
+    for m in models_raw:
+        methods = m.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        name = str(m.get("name", "")).replace("models/", "").strip()
+        low = name.lower()
+        if not low.startswith("gemini"):
+            continue
+        if any(bad in low for bad in _SKIP_MODEL_KEYWORDS):
+            continue
+        candidates.append(name)
+
+    def _rank(name: str) -> tuple[int, str]:
+        low = name.lower()
+        if low == "gemini-flash-latest":
+            return (0, low)
+        if "flash" in low and "lite" not in low and "exp" not in low:
+            return (1, low)
+        if "flash" in low and "lite" not in low:
+            return (2, low)
+        if "flash-lite" in low:
+            return (3, low)
+        if "pro" in low:
+            return (4, low)
+        return (5, low)
+
+    # Sort descending by version string within the same tier so newer models (e.g. 3.x / 4.x) come first
+    candidates.sort(key=lambda n: (_rank(n)[0], [-ord(c) for c in n.lower()]))
+    if candidates:
+        _DISCOVERED_MODELS_CACHE = candidates[:6]
+        logger.info("Discovered live Gemini models: %s", _DISCOVERED_MODELS_CACHE)
+        return list(_DISCOVERED_MODELS_CACHE)
+    return list(DEFAULT_MODELS)
 
 
 def _call_gemini_json(
@@ -20,8 +91,8 @@ def _call_gemini_json(
     model_override: str | None = None,
     timeout: int = 90,
 ) -> dict[str, Any]:
-    models = [model_override] if model_override else list(DEFAULT_MODELS)
-    last_err: Exception | None = None
+    models = [model_override] if model_override else discover_available_models(api_key)
+    last_err: str = "no models tried"
 
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -34,18 +105,20 @@ def _call_gemini_json(
         }
         try:
             resp = requests.post(url, params={"key": api_key}, json=payload, timeout=timeout)
-            if resp.status_code == 404:
+            if not resp.ok:
+                last_err = f"{model} HTTP {resp.status_code}: {resp.text[:250]}"
+                logger.warning("Gemini JSON call failed: %s", last_err)
                 continue
-            resp.raise_for_status()
             data = resp.json()
             text = data["candidates"][0]["content"]["parts"][0]["text"]
+            logger.info("Gemini JSON call succeeded with model: %s", model)
             return json.loads(text)
         except Exception as exc:
-            last_err = exc
+            last_err = f"{model}: {exc}"
             logger.warning("Gemini API call failed on model %s: %s", model, exc)
             continue
 
-    raise RuntimeError(f"All Gemini models failed: {last_err}")
+    raise RuntimeError(f"All Gemini models failed ({last_err})")
 
 
 def _call_gemini_text_with_search(
@@ -55,8 +128,8 @@ def _call_gemini_text_with_search(
     timeout: int = 90,
 ) -> tuple[str, list[str]]:
     """Call Gemini REST API with native Google Search Grounding (returns text + citation titles)."""
-    models = [model_override] if model_override else list(DEFAULT_MODELS)
-    last_err: Exception | None = None
+    models = [model_override] if model_override else discover_available_models(api_key)
+    last_err: str = "no models tried"
 
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -69,9 +142,10 @@ def _call_gemini_text_with_search(
         }
         try:
             resp = requests.post(url, params={"key": api_key}, json=payload, timeout=timeout)
-            if resp.status_code == 404:
+            if not resp.ok:
+                last_err = f"{model} HTTP {resp.status_code}: {resp.text[:250]}"
+                logger.warning("Gemini Search Grounding failed: %s", last_err)
                 continue
-            resp.raise_for_status()
             data = resp.json()
             cand = data["candidates"][0]
             parts = cand.get("content", {}).get("parts", [])
@@ -83,13 +157,15 @@ def _call_gemini_text_with_search(
                 if title and title not in citations:
                     citations.append(title)
             if text:
+                logger.info("Gemini Search Grounding succeeded with model: %s", model)
                 return text, citations[:8]
+            last_err = f"{model}: empty text response"
         except Exception as exc:
-            last_err = exc
+            last_err = f"{model}: {exc}"
             logger.warning("Gemini Search Grounding failed on model %s: %s", model, exc)
             continue
 
-    raise RuntimeError(f"All Gemini Search Grounding calls failed: {last_err}")
+    raise RuntimeError(f"All Gemini Search Grounding calls failed ({last_err})")
 
 
 def research_daily_briefings_with_search(
