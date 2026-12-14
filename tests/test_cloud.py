@@ -1,0 +1,87 @@
+"""Unit tests for cloud Gmail IMAP/SMTP, Gemini analyst, and historical site preservation."""
+
+from __future__ import annotations
+
+import email
+from email.header import Header
+from email.mime.text import MIMEText
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from src.cloud.gemini_analyst import extract_macro_context_with_gemini, generate_commentary_with_gemini
+from src.cloud.gmail_imap_smtp import _decode_mime_header, _extract_plain_text
+from src.cloud.run_cloud_daily import _restore_historical_site_dates
+
+
+def test_mime_decode_and_html_strip():
+    encoded = str(Header("【每日晨報】國際衝突與美股市場深度分析簡報", "utf-8"))
+    assert "【每日晨報】" in _decode_mime_header(encoded)
+
+    msg = MIMEText("<h2>焦點新聞</h2><p>台積電進駐龍科三期</p><script>bad()</script>", "html", "utf-8")
+    plain = _extract_plain_text(msg)
+    assert "焦點新聞" in plain
+    assert "台積電進駐龍科三期" in plain
+    assert "bad()" not in plain
+
+
+def test_restore_historical_site_dates(tmp_path: Path):
+    existing = tmp_path / "existing_site"
+    (existing / "2026-12-14").mkdir(parents=True)
+    (existing / "2026-12-14" / "index.html").write_text("<html>old</html>", encoding="utf-8")
+
+    reports = tmp_path / "reports"
+    restored = _restore_historical_site_dates(existing, reports)
+    assert restored == 1
+    assert (reports / "2026-12-14" / "dashboard.html").read_text(encoding="utf-8") == "<html>old</html>"
+
+
+def test_gemini_extract_and_commentary_mocked():
+    fake_macro = {
+        "date": "2026-12-15",
+        "sources": ["【每日晨報】"],
+        "market_regime": {"us_stance": "neutral", "tw_stance": "neutral", "rate_direction": "hawkish", "key_summary": "測試"},
+        "theme_adjustments": [{"theme": "cybersecurity", "label": "資安", "direction": "tailwind", "score_delta": 8, "reason": "測試"}],
+        "explicit_tickers": [],
+        "upcoming_events": ["PPI"],
+    }
+    fake_comm = {
+        "executive_overview": "今日市場中性偏審慎",
+        "stock_commentaries": {"2330.TW": "【龍頭穩健】基本面強勁"},
+    }
+
+    with patch("src.cloud.gemini_analyst._call_gemini_json", side_effect=[fake_macro, fake_comm]):
+        m = extract_macro_context_with_gemini(
+            "fake-key",
+            [{"subject": "【每日晨報】", "date": "2026-12-15", "body": "內容"}],
+            {"cybersecurity": {"label": "資安"}},
+            "2026-12-15",
+        )
+        assert m["market_regime"]["rate_direction"] == "hawkish"
+
+        c = generate_commentary_with_gemini(
+            "fake-key",
+            {
+                "run_date": "2026-12-15",
+                "macro": m,
+                "watchlist": [
+                    {
+                        "ticker": "2330.TW",
+                        "name": "台積電",
+                        "market": "TW",
+                        "sector": "半導體業",
+                        "is_watchlist": True,
+                        "technical": {"close": 2050, "change_1d_pct": 1.5, "support": 1960, "resistance": 2200, "rsi14": 55},
+                        "swing_score": 60,
+                        "core_score": 82,
+                        "scores": {"swing_tech": 55, "core_tech": 70, "chips": 60, "fundamental": 95, "macro_swing": 6, "macro_core": 5},
+                        "auto_summary": "基本面強",
+                        "risk_flags": [],
+                    }
+                ],
+                "tw_swing": [],
+                "tw_core": [],
+                "us_swing": [],
+                "us_core": [],
+            },
+        )
+        assert "2330.TW" in c["stock_commentaries"]
