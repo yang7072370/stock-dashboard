@@ -97,21 +97,24 @@ def research_daily_briefings_with_search(
     run_date: str,
 ) -> list[dict[str, str]]:
     """Use Gemini + Google Search Grounding to synthesize today's 3 market/geopolitical briefings."""
-    prompt = f"""今天是台灣時間 {run_date}。請使用 Google 搜尋過去 24 至 48 小時的最新權威財經與國際新聞，為台美股投資研究撰寫一份精簡但具深度的三大主軸簡報（繁體中文）：
+    prompt = f"""今天是台灣時間 {run_date}。請使用 Google 搜尋過去 24 至 48 小時的最新權威財經與國際新聞，為台美股投資研究撰寫一份精簡但具深度的三大主軸簡報（一律以**繁體中文**輸出）：
 
 【一、國際地緣政治、全球央行與美股焦點】
+※ 新聞來源要求：請**優先以英文／國外一手權威媒體**為主（例如 Reuters、Bloomberg、WSJ、Financial Times、CNBC、AP News、Barron's、MarketWatch 等），避免僅引用二手中文轉譯。
 - 最新地緣政治衝突、能源／航運動態與貿易關稅政策
 - 聯準會與主要央行利率訊號、美債殖利率、通膨數據（CPI/PPI/就業）
 - 美股主要指數表現、強弱勢類股、以及未來 5 天即將登場的重磅財報或事件
 
 【二、台灣政經、台股盤勢與台海動態】
+※ 新聞來源要求：可結合台灣權威財經媒體（中央社、經濟日報、工商時報、鉅亨網）及外媒台海／台灣報導（Reuters、Focus Taiwan、Taipei Times）。
 - 台股加權指數與櫃買指數最新走勢、外資與投信動向、領漲與領跌族群
 - 台灣央行利率／匯率動態與台海安全／國防軍工相關焦點新聞
 
-【三、前瞻科技、AI 與半導體產業焦點】
-- AI 模型、資料中心資本支出、半導體／記憶體、資安、邊緣 AI、機器人或低軌衛星最新動態與具體受惠／承壓個股
+【三、前瞻科技、AI 與半導體／資安產業焦點】
+※ 新聞來源要求：請**優先以英文／國外一手科技、半導體與資安專業媒體**為主（例如 TechCrunch、The Information、The Hacker News、BleepingComputer、EE Times、Tom's Hardware、Ars Technica、SemiAnalysis、CISA 公告等）。
+- AI 模型、資料中心資本支出、半導體／記憶體、資安漏洞與防護、邊緣 AI、機器人或低軌衛星最新動態與具體受惠／承壓個股
 
-請列出具體事件、數據與涉及的重點台美股代號或公司名稱。"""
+請列出具體事件、關鍵數據、新聞來源名稱，以及涉及的重點台美股代號或公司名稱。"""
 
     model_override = os.environ.get("GEMINI_MODEL") or None
     text, citations = _call_gemini_text_with_search(api_key, prompt, model_override=model_override)
