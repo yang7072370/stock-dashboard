@@ -1,0 +1,86 @@
+# 宏觀與地緣政治主題 ↔ 台美股產業分類與核心概念股對照表
+# 當 Gmail 三報萃取出的 theme_adjustments 命中主題時，會自動對所屬產業與代表股加減分
+themes:
+  semiconductors_ai_leaders:
+    label: "AI 與先進半導體龍頭"
+    us_sectors: ["Semiconductors", "Semiconductor Materials & Equipment"]
+    tw_keywords: ["半導體", "積體電路", "晶圓", "封測", "IC設計"]
+    tickers: ["2330.TW", "2454.TW", "3711.TW", "2303.TW", "3034.TW", "NVDA", "TSM", "AVGO", "AMD", "ASML", "AMAT", "LRCX", "KLAC", "QCOM", "TXN"]
+
+  memory_hbm:
+    label: "記憶體與 HBM"
+    us_sectors: ["Semiconductors"]
+    tw_keywords: ["記憶體", "DRAM", "NAND"]
+    tickers: ["2408.TW", "2344.TW", "2337.TW", "8299.TWO", "3260.TWO", "MU", "WDC", "STX"]
+
+  ai_software_cloud:
+    label: "企業級 AI 軟體與雲端"
+    us_sectors: ["Application Software", "Systems Software", "Interactive Media & Services", "Internet Services & Infrastructure"]
+    tw_keywords: ["資訊服務", "軟體", "雲端"]
+    tickers: ["MSFT", "GOOGL", "GOOG", "AMZN", "META", "ORCL", "PLTR", "CRM", "NOW", "ADBE", "PANW", "CRWD", "DDOG", "SNOW"]
+
+  cybersecurity:
+    label: "資訊安全與端點防護"
+    us_sectors: []
+    tw_keywords: ["資安", "資訊服務", "數位雲端"]
+    tickers: ["6789.TW", "6690.TW", "6870.TWO", "7765.TW", "3029.TW", "2468.TW", "6214.TW", "2480.TW", "2453.TW", "6811.TWO", "CRWD", "PANW", "FTNT", "ZS", "OKTA", "NET", "GEN", "CHKP", "CYBR", "S", "QLYS", "TENB"]
+
+  defense_aerospace:
+    label: "國防軍工與航太"
+    us_sectors: ["Aerospace & Defense"]
+    tw_keywords: ["航太", "軍工", "國防", "造船"]
+    tickers: ["2634.TW", "2208.TW", "8033.TW", "2630.TW", "5284.TW", "4541.TW", "LMT", "RTX", "NOC", "GD", "LHX", "HII", "AXON", "PLTR", "GE"]
+
+  energy_oil_shipping:
+    label: "能源油氣與航運避險"
+    us_sectors: ["Integrated Oil & Gas", "Oil & Gas Exploration & Production", "Oil & Gas Equipment & Services", "Marine Transportation", "Oil & Gas Storage & Transportation"]
+    tw_keywords: ["油電燃氣", "航運", "貨櫃", "散裝"]
+    tickers: ["6505.TW", "2603.TW", "2609.TW", "2615.TW", "2606.TW", "2618.TW", "2610.TW", "XOM", "CVX", "COP", "SLB", "EOG", "OXY", "HAL", "MPC", "VLO"]
+
+  edge_ai_robotics:
+    label: "邊緣 AI、工業電腦與機器人"
+    us_sectors: ["Industrial Machinery & Supplies & Components", "Electrical Components & Equipment", "Technology Hardware, Storage & Peripherals"]
+    tw_keywords: ["工業電腦", "機器人", "自動化", "電機機械"]
+    tickers: ["2395.TW", "3416.TW", "6579.TW", "2049.TW", "2359.TW", "6166.TW", "2308.TW", "ISRG", "ROK", "ETN", "EMR", "TSLA", "SYM"]
+
+  low_earth_orbit_satellite:
+    label: "低軌衛星與太空通訊"
+    us_sectors: ["Communications Equipment"]
+    tw_keywords: ["衛星", "通信網路", "網通"]
+    tickers: ["2313.TW", "3491.TWO", "6285.TW", "2314.TW", "2383.TW", "2412.TW", "IRDM", "ASTS", "RKLB", "VSAT", "LHX", "LMT", "NOC", "RTX"]
+
+  financials_rate_beneficiary:
+    label: "高利率受惠金融保險"
+    us_sectors: ["Diversified Banks", "Regional Banks", "Investment Banking & Brokerage", "Property & Casualty Insurance", "Life & Health Insurance", "Financial Exchanges & Data"]
+    tw_keywords: ["金融", "金控", "銀行", "保險"]
+    tickers: ["2881.TW", "2882.TW", "2891.TW", "2886.TW", "2884.TW", "2892.TW", "2885.TW", "JPM", "BAC", "WFC", "GS", "MS", "BRK-B", "PGR", "CB", "SCHW"]
+
+  pcb_optical_high_beta:
+    label: "高波動 PCB 與光通訊題材股"
+    us_sectors: ["Communications Equipment", "Electronic Components"]
+    tw_keywords: ["PCB", "印刷電路板", "光通訊", "光纖"]
+    tickers: ["2313.TW", "3037.TW", "8046.TW", "3189.TW", "4979.TWO", "6426.TW", "3363.TWO", "3163.TWO", "3450.TW", "ANET", "COHR", "LITE", "CIEN"]
+
+  high_leverage_ai_infra:
+    label: "高資本支出／融資敏感型資料中心基建"
+    us_sectors: ["Data Center REITs", "Electric Utilities", "Independent Power Producers & Energy Traders"]
+    tw_keywords: ["重電", "伺服器代工", "機殼", "散熱"]
+    tickers: ["2382.TW", "3231.TW", "2356.TW", "6669.TW", "3017.TW", "3324.TWO", "1519.TW", "1513.TW", "SMCI", "VRT", "EQIX", "DLR", "CEG", "VST", "ORCL"]
+
+  rate_sensitive_domestic:
+    label: "利率敏感內需、營建與高負債傳產"
+    us_sectors: ["Homebuilding", "Real Estate", "Consumer Staples", "Retail"]
+    tw_keywords: ["建材營造", "營建", "塑膠", "鋼鐵", "水泥", "紡織"]
+    tickers: ["1301.TW", "1303.TW", "1326.TW", "2002.TW", "1101.TW", "2542.TW", "2520.TW", "DHI", "LEN", "PHM", "O", "PLD"]
+
+  healthcare_defensive:
+    label: "防禦型醫療保健與生技"
+    us_sectors: ["Pharmaceuticals", "Biotechnology", "Managed Health Care", "Health Care Equipment"]
+    tw_keywords: ["生技醫療", "製藥"]
+    tickers: ["6446.TW", "1795.TW", "4743.TWO", "UNH", "LLY", "JNJ", "ABBV", "MRK", "TMO", "ABT", "AMGN"]
+
+  ev_autonomous_mobility:
+    label: "電動車與自駕生態"
+    us_sectors: ["Automobile Manufacturers", "Automotive Parts & Equipment"]
+    tw_keywords: ["電動車", "汽車工業", "車用"]
+    tickers: ["2317.TW", "2308.TW", "3665.TW", "1536.TW", "TSLA", "GM", "F", "APTV", "MBLY"]
