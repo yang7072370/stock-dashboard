@@ -125,3 +125,17 @@ def test_gemini_search_grounding_mocked():
         assert "美股與地緣政治" in briefings[0]["body"]
 
 
+def test_rss_xml_parser():
+    from src.cloud.news_rss import _parse_rss_xml
+
+    sample = """<rss><channel>
+      <item><title>Fed signals hawkish hold</title><description>&lt;p&gt;Treasury yields rise.&lt;/p&gt;</description><pubDate>Mon, 14 Dec 2026</pubDate></item>
+    </channel></rss>"""
+    items = _parse_rss_xml(sample, "CNBC", limit=5)
+    assert len(items) == 1
+    assert items[0]["source"] == "CNBC"
+    assert items[0]["title"] == "Fed signals hawkish hold"
+    assert items[0]["summary"] == "Treasury yields rise."
+
+
+
