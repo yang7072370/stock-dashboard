@@ -1,0 +1,153 @@
+"""End-to-end cloud runner for GitHub Actions (zero local PC required)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+import yaml
+
+from src.analysis.macro_schema import load_sector_mapping
+from src.cloud.gemini_analyst import (
+    extract_macro_context_with_gemini,
+    generate_commentary_with_gemini,
+)
+from src.cloud.gmail_imap_smtp import fetch_recent_briefings_imap, send_html_email_smtp
+from src.report.renderer import render_all_reports
+from src.report.site_builder import build_static_site
+from src.run_screener import ROOT_DIR, run_pipeline
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("cloud.runner")
+
+
+def _taipei_today() -> str:
+    tz = timezone(timedelta(hours=8))
+    return datetime.now(tz).strftime("%Y-%m-%d")
+
+
+def _download_watchlist_csv_url(url: str, dest: Path) -> bool:
+    if not url:
+        return False
+    try:
+        resp = requests.get(url.strip(), timeout=20)
+        resp.raise_for_status()
+        text = resp.text.strip()
+        if "ticker" in text.lower() or "market" in text.lower():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+            logger.info("Synced remote watchlist CSV from URL (%d bytes)", len(text))
+            return True
+    except Exception as exc:
+        logger.warning("Failed to fetch WATCHLIST_CSV_URL: %s", exc)
+    return False
+
+
+def _restore_historical_site_dates(existing_site_dir: Path, reports_root: Path) -> int:
+    """Copy historical YYYY-MM-DD/index.html from gh-pages into reports/ so dates.json keeps full history."""
+    if not existing_site_dir.exists():
+        return 0
+    restored = 0
+    for child in existing_site_dir.iterdir():
+        if child.is_dir() and len(child.name) == 10 and (child / "index.html").exists():
+            target_dir = reports_root / child.name
+            target_html = target_dir / "dashboard.html"
+            if not target_html.exists():
+                target_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(child / "index.html", target_html)
+                restored += 1
+    if restored:
+        logger.info("Preserved %d historical dashboard dates from existing gh-pages", restored)
+    return restored
+
+
+def main() -> None:
+    run_date = os.environ.get("RUN_DATE") or _taipei_today()
+    gmail_addr = os.environ.get("GMAIL_ADDRESS", "").strip()
+    gmail_pwd = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    watchlist_csv_url = os.environ.get("WATCHLIST_CSV_URL", "").strip()
+    existing_site = Path(os.environ.get("EXISTING_SITE_DIR", str(ROOT_DIR / "existing_site")))
+
+    # 0. Preserve historical dated dashboards from gh-pages if checked out
+    _restore_historical_site_dates(existing_site, ROOT_DIR / "reports")
+
+    # 1. Sync Watchlist CSV from Google Sheets Publish-to-Web URL if configured
+    if watchlist_csv_url:
+        _download_watchlist_csv_url(watchlist_csv_url, ROOT_DIR / "data" / "watchlist_remote.csv")
+
+    # 2. Fetch Gmail daily briefings via IMAP + extract macro_context.json via Gemini API
+    macro_path = ROOT_DIR / "data" / "briefings" / f"{run_date}_macro.json"
+    macro_path.parent.mkdir(parents=True, exist_ok=True)
+    if gmail_addr and gmail_pwd and gemini_key:
+        try:
+            briefings = fetch_recent_briefings_imap(gmail_addr, gmail_pwd)
+            if briefings:
+                sector_map = load_sector_mapping(ROOT_DIR / "config" / "sector_mapping.yaml")
+                macro_ctx = extract_macro_context_with_gemini(
+                    api_key=gemini_key,
+                    briefings=briefings,
+                    valid_themes=sector_map,
+                    run_date=run_date,
+                )
+                macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
+                logger.info("Extracted macro context from %d Gmail briefings", len(briefings))
+            else:
+                logger.warning("No recent Gmail briefings matched; running quantitative baseline.")
+                macro_path = None
+        except Exception as exc:
+            logger.warning("Macro extraction step failed (%s); falling back to quantitative baseline.", exc)
+            macro_path = None
+    else:
+        logger.info("GMAIL/GEMINI secrets incomplete; skipping live macro extraction.")
+        macro_path = macro_path if macro_path.exists() else None
+
+    # 3. Run full TW/US quantitative screening pipeline
+    outputs = run_pipeline(
+        macro_path=macro_path,
+        markets=["TW", "US"],
+        quick_test=os.environ.get("QUICK_TEST", "").lower() == "true",
+        no_gdrive_sync=True,  # Cloud runner uses WATCHLIST_CSV_URL or config/watchlist.yaml
+        run_date=run_date,
+    )
+
+    # 4. Generate Traditional Chinese AI commentary via Gemini API & re-render reports + site/
+    sel_path = outputs["json"]
+    report_data = json.loads(sel_path.read_text(encoding="utf-8"))
+    if gemini_key:
+        try:
+            commentary = generate_commentary_with_gemini(gemini_key, report_data)
+            comm_path = sel_path.parent / "commentary.json"
+            comm_path.write_text(json.dumps(commentary, ensure_ascii=False, indent=2), encoding="utf-8")
+            outputs = render_all_reports(report_data, sel_path.parent, commentary_path=comm_path)
+            logger.info("Applied Gemini AI qualitative commentary")
+        except Exception as exc:
+            logger.warning("Gemini commentary generation failed (%s); keeping quantitative summaries.", exc)
+
+    # Ensure site/ includes today + all preserved historical dates
+    site_res = build_static_site(ROOT_DIR / "reports", ROOT_DIR / "site")
+    logger.info("Static site ready with %d dates: %s", len(site_res["dates"]), site_res["dates"][:5])
+
+    # 5. Send HTML Daily Report directly to Gmail via SMTP SSL
+    if gmail_addr and gmail_pwd:
+        try:
+            html_body = outputs["email_html"].read_text(encoding="utf-8")
+            subject = f"【AI選股日報】{run_date} 台美股雙軌綜合選股與追蹤健檢"
+            send_html_email_smtp(gmail_addr, gmail_pwd, subject, html_body)
+        except Exception as exc:
+            logger.warning("SMTP email delivery failed: %s", exc)
+    else:
+        logger.info("GMAIL_ADDRESS / GMAIL_APP_PASSWORD not set; skipping SMTP email delivery.")
+
+
+if __name__ == "__main__":
+    main()
