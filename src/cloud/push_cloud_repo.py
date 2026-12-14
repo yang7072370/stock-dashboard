@@ -81,7 +81,7 @@ def collect_safe_code_files(root_dir: Path) -> list[tuple[str, Path]]:
     return files
 
 
-def push_all(root_dir: Path = ROOT_DIR) -> dict[str, Any]:
+def push_all(root_dir: Path = ROOT_DIR, include_site: bool = False) -> dict[str, Any]:
     env_vals = load_dotenv(root_dir / ".env")
     token = os.environ.get("GITHUB_TOKEN") or env_vals.get("GITHUB_TOKEN", "")
     owner = os.environ.get("GITHUB_OWNER") or env_vals.get("GITHUB_OWNER", "")
@@ -89,24 +89,26 @@ def push_all(root_dir: Path = ROOT_DIR) -> dict[str, Any]:
     if not token or not owner:
         raise RuntimeError("Missing GITHUB_TOKEN or GITHUB_OWNER in .env")
 
-    # 1. Ensure gh-pages branch exists BEFORE pushing source code to main,
-    #    so gh-pages starts cleanly with only the existing static site files!
+    # 1. Ensure gh-pages branch exists
     main_pub = GitHubPagesPublisher(token=token, owner=owner, repo=repo, branch="main")
     main_pub.ensure_repo()
     ensure_branch(main_pub, "gh-pages", from_branch="main")
 
-    # 2. Publish fresh site/ to gh-pages branch and point GitHub Pages to gh-pages
-    pages_pub = GitHubPagesPublisher(token=token, owner=owner, repo=repo, branch="gh-pages")
-    site_res = pages_pub.publish_directory(root_dir / "site", commit_label="Sync mobile dashboard to gh-pages")
-    live_url = set_pages_branch(pages_pub, "gh-pages")
+    site_stats: dict[str, int] = {}
+    live_url = main_pub.pages_url
+    if include_site:
+        pages_pub = GitHubPagesPublisher(token=token, owner=owner, repo=repo, branch="gh-pages")
+        site_res = pages_pub.publish_directory(root_dir / "site", commit_label="Sync mobile dashboard to gh-pages")
+        site_stats = site_res["stats"]
+        live_url = set_pages_branch(pages_pub, "gh-pages")
 
-    # 3. Push safe source code files to main branch
+    # 2. Push safe source code files to main branch
     code_stats = {"created": 0, "updated": 0, "unchanged": 0}
     for rel, path in collect_safe_code_files(root_dir):
         st = main_pub._upload_file_if_changed(rel, path.read_bytes(), f"chore: sync {rel}")
         code_stats[st] += 1
 
-    # 4. Attempt pushing workflow file (.github/workflows/daily_screener.yml)
+    # 3. Attempt pushing workflow file (.github/workflows/daily_screener.yml)
     wf_file = root_dir / WORKFLOW_PATH
     wf_status = "missing"
     wf_error = ""
@@ -125,7 +127,7 @@ def push_all(root_dir: Path = ROOT_DIR) -> dict[str, Any]:
     return {
         "repo": f"https://github.com/{owner}/{repo}",
         "pages_url": live_url,
-        "gh_pages_stats": site_res["stats"],
+        "gh_pages_stats": site_stats,
         "main_code_stats": code_stats,
         "workflow_status": wf_status,
         "workflow_error": wf_error,
