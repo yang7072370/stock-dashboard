@@ -1,0 +1,17 @@
+{
+  "name": "AI 台美股雙軌選股日報",
+  "short_name": "AI選股日報",
+  "description": "結合 Gmail 每日三報與技術、籌碼、基本面雙軌分析的台美股互動選股儀表板",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
