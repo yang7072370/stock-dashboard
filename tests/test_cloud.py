@@ -138,4 +138,41 @@ def test_rss_xml_parser():
     assert items[0]["summary"] == "Treasury yields rise."
 
 
+def test_ntfy_notification_builder_and_sender():
+    import json
+    from src.cloud.notify import build_notification_content, send_ntfy_notification
+
+    sample_data = {
+        "run_date": "2026-12-15",
+        "mobile_dashboard_url": "https://yang7072370.github.io/stock-dashboard/",
+        "gdrive_watchlist_url": "https://github.com/yang7072370/stock-dashboard/edit/main/config/watchlist.yaml",
+        "macro": {"market_regime": {"key_summary": "聯準會偏鷹、資安與軍工順風"}},
+        "watchlist": [{"code": "2330", "name": "台積電", "swing_score": 45.0, "core_score": 81.0}],
+        "tw_swing": [{"code": "6214", "name": "精誠", "swing_score": 90.2}],
+        "tw_core": [{"code": "2480", "name": "敦陽科", "core_score": 98.5}],
+        "us_swing": [{"code": "HWM", "name": "Howmet", "swing_score": 89.1}],
+        "us_core": [{"code": "META", "name": "Meta", "core_score": 91.7}],
+    }
+    content = build_notification_content(sample_data)
+    assert "2026-12-15" in content["title"]
+    assert "台積電" in content["message"]
+    assert "6214" in content["message"]
+
+    fake_resp = MagicMock()
+    with patch("src.cloud.notify.requests.post", return_value=fake_resp) as mock_post:
+        ok = send_ntfy_notification(
+            topic="my-secret-topic",
+            title=content["title"],
+            message=content["message"],
+            click_url=content["dashboard_url"],
+            watchlist_url=content["watchlist_url"],
+        )
+        assert ok is True
+        sent_body = json.loads(mock_post.call_args.kwargs["data"].decode("utf-8"))
+        assert sent_body["topic"] == "my-secret-topic"
+        assert sent_body["click"] == "https://yang7072370.github.io/stock-dashboard/"
+        assert len(sent_body["actions"]) == 2
+
+
+
 
