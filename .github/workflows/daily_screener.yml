@@ -1,0 +1,80 @@
+name: Daily TW/US Stock Screener
+
+on:
+  schedule:
+    # 00:15 UTC = 08:15 Asia/Taipei (Monday to Friday)
+    - cron: '15 0 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      quick_test:
+        description: 'Quick smoke test (~20 stocks per market)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-stock-screener
+  cancel-in-progress: false
+
+jobs:
+  screen-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source code (main)
+        uses: actions/checkout@v4
+
+      - name: Checkout existing published site (gh-pages) to preserve history
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: existing_site
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore SQLite market cache
+        uses: actions/cache@v4
+        with:
+          path: data/market_cache.db
+          key: market-cache-${{ github.run_id }}
+          restore-keys: |
+            market-cache-
+
+      - name: Run TW/US Dual-Track Cloud Screener
+        env:
+          GAS_BRIDGE_URL: ${{ secrets.GAS_BRIDGE_URL }}
+          GAS_BRIDGE_SECRET: ${{ secrets.GAS_BRIDGE_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          WATCHLIST_CSV_URL: ${{ secrets.WATCHLIST_CSV_URL }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          QUICK_TEST: ${{ inputs.quick_test || 'false' }}
+          EXISTING_SITE_DIR: existing_site
+        run: python -m src.cloud.run_cloud_daily
+
+      - name: Deploy static dashboard to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          publish_branch: gh-pages
+          keep_files: false
+          enable_jekyll: false
+          commit_message: "chore: daily stock dashboard update"
