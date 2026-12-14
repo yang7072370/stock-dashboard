@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from typing import Any
 
 import requests
 
 logger = logging.getLogger("cloud.gemini")
 
-DEFAULT_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-3-flash-preview"]
+DEFAULT_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"]
 _DISCOVERED_MODELS_CACHE: list[str] | None = None
 
 _SKIP_MODEL_KEYWORDS = (
@@ -28,6 +29,8 @@ _SKIP_MODEL_KEYWORDS = (
     "learnlm",
     "gemma",
     "deep-research",
+    "omni",
+    "live",
 )
 
 
@@ -76,10 +79,17 @@ def discover_available_models(api_key: str, timeout: int = 20) -> list[str]:
             return (4, low)
         return (5, low)
 
-    # Sort descending by version string within the same tier so newer models (e.g. 3.x / 4.x) come first
+    # Sort within each tier descending by version, and keep a diverse pool (flash + flash-lite + pro)
     candidates.sort(key=lambda n: (_rank(n)[0], [-ord(c) for c in n.lower()]))
     if candidates:
-        _DISCOVERED_MODELS_CACHE = candidates[:6]
+        selected: list[str] = []
+        # Pick up to 3 standard flash, 3 flash-lite, and 2 pro so quota/overload on one family falls over cleanly
+        buckets: dict[int, list[str]] = {}
+        for c in candidates:
+            buckets.setdefault(_rank(c)[0], []).append(c)
+        for tier, cap in ((0, 2), (1, 3), (3, 3), (2, 2), (4, 2)):
+            selected.extend(buckets.get(tier, [])[:cap])
+        _DISCOVERED_MODELS_CACHE = list(dict.fromkeys(selected))[:10]
         logger.info("Discovered live Gemini models: %s", _DISCOVERED_MODELS_CACHE)
         return list(_DISCOVERED_MODELS_CACHE)
     return list(DEFAULT_MODELS)
@@ -103,20 +113,26 @@ def _call_gemini_json(
                 "responseMimeType": "application/json",
             },
         }
-        try:
-            resp = requests.post(url, params={"key": api_key}, json=payload, timeout=timeout)
-            if not resp.ok:
-                last_err = f"{model} HTTP {resp.status_code}: {resp.text[:250]}"
-                logger.warning("Gemini JSON call failed: %s", last_err)
-                continue
-            data = resp.json()
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-            logger.info("Gemini JSON call succeeded with model: %s", model)
-            return json.loads(text)
-        except Exception as exc:
-            last_err = f"{model}: {exc}"
-            logger.warning("Gemini API call failed on model %s: %s", model, exc)
-            continue
+        for attempt in range(2):
+            try:
+                resp = requests.post(url, params={"key": api_key}, json=payload, timeout=timeout)
+                if resp.status_code == 503 and attempt == 0:
+                    logger.warning("Gemini %s returned 503 (busy), retrying in 4s...", model)
+                    time.sleep(4)
+                    continue
+                if not resp.ok:
+                    snippet = " ".join(resp.text.split())[:220]
+                    last_err = f"{model} HTTP {resp.status_code}: {snippet}"
+                    logger.warning("Gemini JSON call failed: %s", last_err)
+                    break
+                data = resp.json()
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                logger.info("Gemini JSON call succeeded with model: %s", model)
+                return json.loads(text)
+            except Exception as exc:
+                last_err = f"{model}: {exc}"
+                logger.warning("Gemini API call failed on model %s: %s", model, exc)
+                break
 
     raise RuntimeError(f"All Gemini models failed ({last_err})")
 
