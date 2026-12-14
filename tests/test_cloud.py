@@ -85,3 +85,29 @@ def test_gemini_extract_and_commentary_mocked():
             },
         )
         assert "2330.TW" in c["stock_commentaries"]
+
+
+def test_gas_bridge_client_mocked(tmp_path: Path):
+    from src.cloud.gas_bridge import (
+        fetch_briefings_via_gas,
+        fetch_watchlist_csv_via_gas,
+        send_email_via_gas,
+    )
+
+    resp_brief = MagicMock()
+    resp_brief.json.return_value = {"ok": True, "briefings": [{"subject": "【每日晨報】", "date": "2026-12-15", "body": "內容"}]}
+    resp_wl = MagicMock()
+    resp_wl.json.return_value = {"ok": True, "csv": "market,ticker,name,action,note\nTW,2330,台積電,watch,核心"}
+    resp_mail = MagicMock()
+    resp_mail.json.return_value = {"ok": True, "sent": True, "to": "test@example.com"}
+
+    with patch("src.cloud.gas_bridge.requests.get", side_effect=[resp_brief, resp_wl]), patch(
+        "src.cloud.gas_bridge.requests.post", return_value=resp_mail
+    ):
+        b = fetch_briefings_via_gas("https://script.google.com/macros/s/test/exec", "sec123")
+        assert len(b) == 1
+        dest = tmp_path / "wl.csv"
+        assert fetch_watchlist_csv_via_gas("https://script.google.com/macros/s/test/exec", "sec123", dest) is True
+        assert "2330" in dest.read_text(encoding="utf-8")
+        assert send_email_via_gas("https://script.google.com/macros/s/test/exec", "sec123", "Sub", "<b>Hi</b>") is True
+
