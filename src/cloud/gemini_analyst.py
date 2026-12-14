@@ -67,27 +67,26 @@ def discover_available_models(api_key: str, timeout: int = 20) -> list[str]:
 
     def _rank(name: str) -> tuple[int, str]:
         low = name.lower()
-        if low == "gemini-flash-latest":
+        if low == "gemini-flash-lite-latest":
             return (0, low)
-        if "flash" in low and "lite" not in low and "exp" not in low:
+        if low == "gemini-flash-latest":
             return (1, low)
-        if "flash" in low and "lite" not in low:
-            return (2, low)
         if "flash-lite" in low:
+            return (2, low)
+        if "flash" in low and "exp" not in low:
             return (3, low)
         if "pro" in low:
             return (4, low)
         return (5, low)
 
-    # Sort within each tier descending by version, and keep a diverse pool (flash + flash-lite + pro)
+    # Sort within each tier descending by version, prioritizing fast/reliable free-tier flash-lite first
     candidates.sort(key=lambda n: (_rank(n)[0], [-ord(c) for c in n.lower()]))
     if candidates:
         selected: list[str] = []
-        # Pick up to 3 standard flash, 3 flash-lite, and 2 pro so quota/overload on one family falls over cleanly
         buckets: dict[int, list[str]] = {}
         for c in candidates:
             buckets.setdefault(_rank(c)[0], []).append(c)
-        for tier, cap in ((0, 2), (1, 3), (3, 3), (2, 2), (4, 2)):
+        for tier, cap in ((0, 1), (1, 1), (2, 3), (3, 3), (4, 2)):
             selected.extend(buckets.get(tier, [])[:cap])
         _DISCOVERED_MODELS_CACHE = list(dict.fromkeys(selected))[:10]
         logger.info("Discovered live Gemini models: %s", _DISCOVERED_MODELS_CACHE)
@@ -99,8 +98,9 @@ def _call_gemini_json(
     api_key: str,
     prompt: str,
     model_override: str | None = None,
-    timeout: int = 90,
+    timeout: int = 45,
 ) -> dict[str, Any]:
+    global _DISCOVERED_MODELS_CACHE
     models = [model_override] if model_override else discover_available_models(api_key)
     last_err: str = "no models tried"
 
@@ -128,6 +128,8 @@ def _call_gemini_json(
                 data = resp.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 logger.info("Gemini JSON call succeeded with model: %s", model)
+                if _DISCOVERED_MODELS_CACHE and model in _DISCOVERED_MODELS_CACHE:
+                    _DISCOVERED_MODELS_CACHE = [model] + [m for m in _DISCOVERED_MODELS_CACHE if m != model]
                 return json.loads(text)
             except Exception as exc:
                 last_err = f"{model}: {exc}"
