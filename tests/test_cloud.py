@@ -111,3 +111,17 @@ def test_gas_bridge_client_mocked(tmp_path: Path):
         assert "2330" in dest.read_text(encoding="utf-8")
         assert send_email_via_gas("https://script.google.com/macros/s/test/exec", "sec123", "Sub", "<b>Hi</b>") is True
 
+
+def test_gemini_search_grounding_mocked():
+    from src.cloud.gemini_analyst import research_daily_briefings_with_search
+
+    with patch(
+        "src.cloud.gemini_analyst._call_gemini_text_with_search",
+        return_value=("【一、美股與地緣政治】重點摘要...", ["Reuters", "中央社"]),
+    ):
+        briefings = research_daily_briefings_with_search("fake-key", "2026-12-15")
+        assert len(briefings) == 1
+        assert "Reuters" in briefings[0]["subject"]
+        assert "美股與地緣政治" in briefings[0]["body"]
+
+
