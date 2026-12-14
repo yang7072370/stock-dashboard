@@ -1,0 +1,61 @@
+# 台美股雙軌綜合選股日報（{{ data.run_date }}）
+
+> 掃描規模：台股 {{ data.stats.tw_scanned }} 檔 ＋ 美股 {{ data.stats.us_scanned }} 檔 ｜ 追蹤名單來源：`{{ data.watchlist_source }}`
+{% if data.gdrive_watchlist_url %}> 手機端編輯追蹤名單：[開啟 Google 試算表「AI選股_追蹤名單」]({{ data.gdrive_watchlist_url }}){% endif %}
+
+{% if data.executive_overview %}
+## 🎯 今日總覽與策略建議
+{{ data.executive_overview }}
+{% endif %}
+
+## 🌍 宏觀與地緣政治風向（源自 Gmail 每日三報）
+- **核心研判**：{{ data.macro.market_regime.key_summary }}
+- **利率風向**：`{{ data.macro.market_regime.rate_direction }}` ｜ **美股基調**：`{{ data.macro.market_regime.us_stance }}` ｜ **台股基調**：`{{ data.macro.market_regime.tw_stance }}`
+- **順逆風主題加減權**：
+{% for th in data.macro.theme_adjustments %}  - {{ "▲ 順風" if th.score_delta > 0 else "▼ 逆風" }} **{{ th.label or th.theme }}**（`{{ "%+.0f"|format(th.score_delta) }}`）：{{ th.reason }}
+{% endfor %}
+- **近期關鍵催化劑與風險事件**：
+{% for ev in data.macro.upcoming_events %}  - {{ ev }}
+{% endfor %}
+
+---
+
+## ⭐ 我的必檢追蹤名單健檢（Watchlist）
+
+| 標的 | 市場 | 收盤 (日漲跌) | 短線分 | 中長分 | 技術/籌碼/基本/宏觀 | 支撐 / 壓力 | 關鍵解讀與風險 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+{% for s in data.watchlist %}| **{{ s.code }} {{ s.name }}** | {{ s.market }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.swing_score }}** | **{{ s.core_score }}** | {{ s.scores.swing_tech }} / {{ s.scores.chips }} / {{ s.scores.fundamental }} / {{ "%+.0f"|format(s.scores.macro_swing) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }}{% if s.risk_flags %} 〔⚠ {{ s.risk_flags|join("、") }}〕{% endif %} |
+{% endfor %}
+
+---
+
+## 🇹🇼 台股・短線波段精選（TW Swing Top {{ data.tw_swing|length }}）
+
+| # | 標的 | 產業 | 收盤 (漲跌) | 波段分 | 技術 | 籌碼 | 基本 | 宏觀 | 支撐/壓力 | 重點摘要 |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+{% for s in data.tw_swing %}| {{ loop.index }} | **{{ s.code }} {{ s.name }}** | {{ s.sector }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.swing_score }}** | {{ s.scores.swing_tech }} | {{ s.scores.chips }} | {{ s.scores.fundamental }} | {{ "%+.0f"|format(s.scores.macro_swing) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }} |
+{% endfor %}
+
+## 🇹🇼 台股・中長線核心精選（TW Core Top {{ data.tw_core|length }}）
+
+| # | 標的 | 產業 | 收盤 (漲跌) | 核心分 | 基本 | 技術 | 籌碼 | 宏觀 | 支撐/壓力 | 重點摘要 |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+{% for s in data.tw_core %}| {{ loop.index }} | **{{ s.code }} {{ s.name }}** | {{ s.sector }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.core_score }}** | {{ s.scores.fundamental }} | {{ s.scores.core_tech }} | {{ s.scores.chips }} | {{ "%+.0f"|format(s.scores.macro_core) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }} |
+{% endfor %}
+
+## 🇺🇸 美股・短線波段精選（US Swing Top {{ data.us_swing|length }}）
+
+| # | 標的 | 產業 | 收盤 (漲跌) | 波段分 | 技術 | 籌碼 | 基本 | 宏觀 | 支撐/壓力 | 重點摘要 |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+{% for s in data.us_swing %}| {{ loop.index }} | **{{ s.code }} {{ s.name }}** | {{ s.sector }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.swing_score }}** | {{ s.scores.swing_tech }} | {{ s.scores.chips }} | {{ s.scores.fundamental }} | {{ "%+.0f"|format(s.scores.macro_swing) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }} |
+{% endfor %}
+
+## 🇺🇸 美股・中長線核心精選（US Core Top {{ data.us_core|length }}）
+
+| # | 標的 | 產業 | 收盤 (漲跌) | 核心分 | 基本 | 技術 | 籌碼 | 宏觀 | 支撐/壓力 | 重點摘要 |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+{% for s in data.us_core %}| {{ loop.index }} | **{{ s.code }} {{ s.name }}** | {{ s.sector }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.core_score }}** | {{ s.scores.fundamental }} | {{ s.scores.core_tech }} | {{ s.scores.chips }} | {{ "%+.0f"|format(s.scores.macro_core) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }} |
+{% endfor %}
+
+---
+*免責聲明：本報告為自動化量化篩選與資訊彙整工具產出，僅供研究參考，不構成任何投資建議。*
