@@ -48,6 +48,85 @@ def _call_gemini_json(
     raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
+def _call_gemini_text_with_search(
+    api_key: str,
+    prompt: str,
+    model_override: str | None = None,
+    timeout: int = 90,
+) -> tuple[str, list[str]]:
+    """Call Gemini REST API with native Google Search Grounding (returns text + citation titles)."""
+    models = [model_override] if model_override else list(DEFAULT_MODELS)
+    last_err: Exception | None = None
+
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {
+                "temperature": 0.3,
+            },
+        }
+        try:
+            resp = requests.post(url, params={"key": api_key}, json=payload, timeout=timeout)
+            if resp.status_code == 404:
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            cand = data["candidates"][0]
+            parts = cand.get("content", {}).get("parts", [])
+            text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+            citations: list[str] = []
+            gm = cand.get("groundingMetadata") or {}
+            for chunk in gm.get("groundingChunks") or []:
+                title = (chunk.get("web") or {}).get("title")
+                if title and title not in citations:
+                    citations.append(title)
+            if text:
+                return text, citations[:8]
+        except Exception as exc:
+            last_err = exc
+            logger.warning("Gemini Search Grounding failed on model %s: %s", model, exc)
+            continue
+
+    raise RuntimeError(f"All Gemini Search Grounding calls failed: {last_err}")
+
+
+def research_daily_briefings_with_search(
+    api_key: str,
+    run_date: str,
+) -> list[dict[str, str]]:
+    """Use Gemini + Google Search Grounding to synthesize today's 3 market/geopolitical briefings."""
+    prompt = f"""今天是台灣時間 {run_date}。請使用 Google 搜尋過去 24 至 48 小時的最新權威財經與國際新聞，為台美股投資研究撰寫一份精簡但具深度的三大主軸簡報（繁體中文）：
+
+【一、國際地緣政治、全球央行與美股焦點】
+- 最新地緣政治衝突、能源／航運動態與貿易關稅政策
+- 聯準會與主要央行利率訊號、美債殖利率、通膨數據（CPI/PPI/就業）
+- 美股主要指數表現、強弱勢類股、以及未來 5 天即將登場的重磅財報或事件
+
+【二、台灣政經、台股盤勢與台海動態】
+- 台股加權指數與櫃買指數最新走勢、外資與投信動向、領漲與領跌族群
+- 台灣央行利率／匯率動態與台海安全／國防軍工相關焦點新聞
+
+【三、前瞻科技、AI 與半導體產業焦點】
+- AI 模型、資料中心資本支出、半導體／記憶體、資安、邊緣 AI、機器人或低軌衛星最新動態與具體受惠／承壓個股
+
+請列出具體事件、數據與涉及的重點台美股代號或公司名稱。"""
+
+    model_override = os.environ.get("GEMINI_MODEL") or None
+    text, citations = _call_gemini_text_with_search(api_key, prompt, model_override=model_override)
+    logger.info("Gemini Google Search synthesized live briefing (%d chars, %d citations)", len(text), len(citations))
+    src_note = f"（引用來源：{', '.join(citations[:4])}）" if citations else ""
+    return [
+        {
+            "marker": "【雲端即時簡報】",
+            "subject": f"【Gemini 即時連網簡報】{run_date} 台美股、地緣政治與前瞻科技分析{src_note}",
+            "date": run_date,
+            "body": text[:14000],
+        }
+    ]
+
+
 def extract_macro_context_with_gemini(
     api_key: str,
     briefings: list[dict[str, str]],
