@@ -1,0 +1,88 @@
+<div style="font-family: 'Noto Sans TC', 'Microsoft JhengHei', Arial, sans-serif; color: #1e293b; max-width: 820px; margin: 0 auto; line-height: 1.6;">
+  <div style="background: #0f172a; color: #f8fafc; padding: 18px 22px; border-radius: 10px 10px 0 0;">
+    <h2 style="margin: 0 0 6px 0; font-size: 20px;">📊 台美股雙軌綜合選股日報（{{ data.run_date }}）</h2>
+    <div style="font-size: 13px; color: #94a3b8;">
+      掃描規模：台股 {{ data.stats.tw_scanned }} 檔 ＋ 美股 {{ data.stats.us_scanned }} 檔
+      {% if data.mobile_dashboard_url %} ｜ <a href="{{ data.mobile_dashboard_url }}" style="color: #4ade80; font-weight: bold; text-decoration: none;">📲 手機開啟互動儀表板</a>{% endif %}
+      {% if data.gdrive_watchlist_url %} ｜ <a href="{{ data.gdrive_watchlist_url }}" style="color: #38bdf8; text-decoration: none;">📱 手機編輯追蹤名單</a>{% endif %}
+    </div>
+  </div>
+
+  <div style="border: 1px solid #e2e8f0; border-top: none; padding: 18px 20px; border-radius: 0 0 10px 10px; background: #ffffff;">
+    {% if data.executive_overview %}
+    <div style="background: #f0f9ff; border-left: 4px solid #0284c7; padding: 12px 14px; margin-bottom: 16px; border-radius: 4px; font-size: 14px;">
+      <strong>🎯 今日總覽與策略重點：</strong><br/>{{ data.executive_overview }}
+    </div>
+    {% endif %}
+
+    <h3 style="margin: 14px 0 8px 0; font-size: 16px; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px;">🌍 宏觀三報風向與關鍵事件</h3>
+    <p style="margin: 6px 0; font-size: 14px;">{{ data.macro.market_regime.key_summary }}</p>
+    {% if data.macro.upcoming_events %}
+    <ul style="margin: 6px 0 12px 18px; padding: 0; font-size: 13px; color: #475569;">
+      {% for ev in data.macro.upcoming_events %}<li>{{ ev }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    <h3 style="margin: 18px 0 8px 0; font-size: 16px; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px;">⭐ 我的追蹤名單健檢（Watchlist）</h3>
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
+      <thead>
+        <tr style="background: #f1f5f9;">
+          <th style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left;">標的</th>
+          <th style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right;">收盤 (漲跌)</th>
+          <th style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center;">波段 / 核心</th>
+          <th style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right;">支撐 / 壓力</th>
+          <th style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left;">關鍵解讀</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in data.watchlist %}
+        <tr>
+          <td style="border: 1px solid #cbd5e1; padding: 7px 8px;"><strong>{{ s.code }} {{ s.name }}</strong></td>
+          <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; white-space: nowrap;">{{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%)</td>
+          <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center;"><strong>{{ s.swing_score }}</strong> / <strong>{{ s.core_score }}</strong></td>
+          <td style="border: 1px solid #cbd5e1; padding: 7px 8px; text-align: right; white-space: nowrap;">{{ s.technical.support }} / {{ s.technical.resistance }}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 7px 8px;">{{ s.ai_commentary if s.ai_commentary else s.auto_summary }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% set sections = [
+      ("🇹🇼 台股・短線波段 Top " ~ (data.email_top_n), data.tw_swing[:data.email_top_n], "swing"),
+      ("🇹🇼 台股・中長線核心 Top " ~ (data.email_top_n), data.tw_core[:data.email_top_n], "core"),
+      ("🇺🇸 美股・短線波段 Top " ~ (data.email_top_n), data.us_swing[:data.email_top_n], "swing"),
+      ("🇺🇸 美股・中長線核心 Top " ~ (data.email_top_n), data.us_core[:data.email_top_n], "core")
+    ] %}
+
+    {% for title, items, mode in sections %}
+    <h3 style="margin: 18px 0 8px 0; font-size: 15px; color: #0f172a; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px;">{{ title }}</h3>
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px;">
+      <thead>
+        <tr style="background: #f8fafc;">
+          <th style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left;">標的</th>
+          <th style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right;">收盤</th>
+          <th style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: center;">總分</th>
+          <th style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: center;">技/籌/基/宏</th>
+          <th style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left;">重點摘要</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in items %}
+        <tr>
+          <td style="border: 1px solid #cbd5e1; padding: 6px 8px; white-space: nowrap;"><strong>{{ s.code }}</strong> {{ s.name }}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; white-space: nowrap;">{{ s.technical.close }} ({{ "%+.1f"|format(s.technical.change_1d_pct) }}%)</td>
+          <td style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: center; font-weight: bold; color: #0369a1;">{{ s.swing_score if mode == "swing" else s.core_score }}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 6px 8px; text-align: center; white-space: nowrap;">{{ s.scores.swing_tech if mode == "swing" else s.scores.core_tech }}/{{ s.scores.chips }}/{{ s.scores.fundamental }}/{{ "%+.0f"|format(s.scores.macro_swing if mode == "swing" else s.scores.macro_core) }}</td>
+          <td style="border: 1px solid #cbd5e1; padding: 6px 8px;">{{ s.ai_commentary if s.ai_commentary else s.auto_summary }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+
+    <p style="font-size: 12px; color: #64748b; margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+      完整互動式儀表板已儲存於本機：<code>{{ data.local_dashboard_path }}</code><br/>
+      免責聲明：本報表為自動化研究與量化篩選輔助資訊，不構成投資建議。
+    </p>
+  </div>
+</div>
