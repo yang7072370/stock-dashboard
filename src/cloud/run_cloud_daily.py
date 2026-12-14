@@ -24,6 +24,7 @@ from src.cloud.gemini_analyst import (
     research_daily_briefings_with_search,
 )
 from src.cloud.gmail_imap_smtp import fetch_recent_briefings_imap, send_html_email_smtp
+from src.cloud.news_rss import fetch_rss_briefings
 from src.report.renderer import render_all_reports
 from src.report.site_builder import build_static_site
 from src.run_screener import ROOT_DIR, run_pipeline
@@ -100,7 +101,7 @@ def main() -> None:
     if not synced_wl and watchlist_csv_url:
         _download_watchlist_csv_url(watchlist_csv_url, remote_wl_csv)
 
-    # 2. Gather macro briefings: GAS bridge -> IMAP -> Gemini Google Search Grounding (zero Gmail access needed!)
+    # 2. Gather macro briefings: GAS bridge -> IMAP -> Free first-hand Foreign/TW RSS feeds (zero quota!)
     macro_path = ROOT_DIR / "data" / "briefings" / f"{run_date}_macro.json"
     macro_path.parent.mkdir(parents=True, exist_ok=True)
     briefings: list[dict[str, str]] = []
@@ -115,9 +116,16 @@ def main() -> None:
         except Exception as exc:
             logger.warning("IMAP briefing fetch failed (%s).", exc)
 
+    if not briefings:
+        try:
+            logger.info("Fetching live first-hand foreign & Taiwan RSS news across 3 pillars...")
+            briefings = fetch_rss_briefings(run_date)
+        except Exception as exc:
+            logger.warning("RSS briefing fetch failed (%s).", exc)
+
     if not briefings and gemini_key:
         try:
-            logger.info("Using Gemini API + Google Search Grounding for live daily macro/geopolitical briefing...")
+            logger.info("Fallback: Gemini API + Google Search Grounding...")
             briefings = research_daily_briefings_with_search(gemini_key, run_date)
         except Exception as exc:
             logger.warning("Gemini Search Grounding failed (%s); falling back to quantitative baseline.", exc)
