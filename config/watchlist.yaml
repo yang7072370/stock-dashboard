@@ -1,0 +1,17 @@
+# 必檢追蹤名單與排除名單（本地備份；每次執行會優先與 Google Drive「AI選股_追蹤名單」同步合併）
+# 支援在手機 Google 試算表 App 隨時增刪修改
+watch:
+  - market: TW
+    ticker: "2330"
+    name: "台積電"
+    note: "核心持股"
+  - market: US
+    ticker: "GOOGL"
+    name: "Alphabet"
+    note: "核心關注"
+  - market: US
+    ticker: "TSLA"
+    name: "Tesla"
+    note: "核心關注"
+
+exclude: []
