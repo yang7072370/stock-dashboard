@@ -21,6 +21,7 @@ from src.cloud.gas_bridge import (
 from src.cloud.gemini_analyst import (
     extract_macro_context_with_gemini,
     generate_commentary_with_gemini,
+    research_daily_briefings_with_search,
 )
 from src.cloud.gmail_imap_smtp import fetch_recent_briefings_imap, send_html_email_smtp
 from src.report.renderer import render_all_reports
@@ -99,7 +100,7 @@ def main() -> None:
     if not synced_wl and watchlist_csv_url:
         _download_watchlist_csv_url(watchlist_csv_url, remote_wl_csv)
 
-    # 2. Fetch Gmail daily briefings (prefer GAS bridge, fallback to IMAP) + extract macro via Gemini
+    # 2. Gather macro briefings: GAS bridge -> IMAP -> Gemini Google Search Grounding (zero Gmail access needed!)
     macro_path = ROOT_DIR / "data" / "briefings" / f"{run_date}_macro.json"
     macro_path.parent.mkdir(parents=True, exist_ok=True)
     briefings: list[dict[str, str]] = []
@@ -114,6 +115,13 @@ def main() -> None:
         except Exception as exc:
             logger.warning("IMAP briefing fetch failed (%s).", exc)
 
+    if not briefings and gemini_key:
+        try:
+            logger.info("Using Gemini API + Google Search Grounding for live daily macro/geopolitical briefing...")
+            briefings = research_daily_briefings_with_search(gemini_key, run_date)
+        except Exception as exc:
+            logger.warning("Gemini Search Grounding failed (%s); falling back to quantitative baseline.", exc)
+
     if briefings and gemini_key:
         try:
             sector_map = load_sector_mapping(ROOT_DIR / "config" / "sector_mapping.yaml")
@@ -124,7 +132,7 @@ def main() -> None:
                 run_date=run_date,
             )
             macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
-            logger.info("Extracted macro context from %d Gmail briefings", len(briefings))
+            logger.info("Extracted macro context from %d briefing(s)", len(briefings))
         except Exception as exc:
             logger.warning("Macro extraction step failed (%s); falling back to quantitative baseline.", exc)
             macro_path = None
