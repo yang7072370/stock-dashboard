@@ -1,0 +1,232 @@
+"""Unit tests for technical, chips, fundamental, macro, watchlist, and report rendering."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src.analysis.chips import compute_tw_chips_metrics, compute_us_chips_metrics
+from src.analysis.fundamental import compute_fundamental_metrics
+from src.analysis.macro_schema import compute_macro_adjustment, load_sector_mapping
+from src.analysis.scoring import evaluate_stock
+from src.analysis.technical import compute_technical_metrics
+from src.data.watchlist_sync import normalize_ticker, parse_watchlist_csv
+from src.report.renderer import render_all_reports
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _make_price_df(n: int = 240, start: float = 100.0, drift: float = 0.002) -> pd.DataFrame:
+    dates = pd.bdate_range("2025-12-01", periods=n)
+    close = start * np.cumprod(1.0 + np.full(n, drift))
+    high = close * 1.015
+    low = close * 0.985
+    vol = np.full(n, 2_000_000.0)
+    vol[-1] = 3_500_000.0
+    return pd.DataFrame(
+        {"Open": close * 0.995, "High": high, "Low": low, "Close": close, "Volume": vol},
+        index=dates,
+    )
+
+
+def test_technical_uptrend_and_short_series():
+    up = _make_price_df(240, 100.0, 0.0025)
+    bench = _make_price_df(240, 100.0, 0.0005)
+    res = compute_technical_metrics(up, bench)
+    assert res is not None
+    assert res["swing_tech_score"] >= 70.0
+    assert res["core_tech_score"] >= 70.0
+    assert res["support"] < res["close"] < res["resistance"]
+    assert res["rs_20d_pct"] > 0
+
+    short_df = _make_price_df(10)
+    assert compute_technical_metrics(short_df, bench) is None
+
+
+def test_tw_and_us_chips():
+    chips_df = pd.DataFrame(
+        {
+            "trade_date": [f"2026-12-0{i}" for i in range(1, 6)],
+            "foreign_net": [500_000, 600_000, 700_000, 800_000, 900_000],
+            "trust_net": [200_000, 250_000, 300_000, 350_000, 400_000],
+            "dealer_net": [50_000, 0, 10_000, 20_000, 30_000],
+            "total_inst_net": [750_000, 850_000, 1_010_000, 1_170_000, 1_330_000],
+            "margin_balance": [10000, 9900, 9800, 9600, 9400],
+            "margin_change": [-100, -100, -100, -200, -200],
+            "short_balance": [2000, 2000, 2100, 2100, 2200],
+            "short_change": [0, 0, 100, 0, 100],
+        }
+    )
+    price_df = _make_price_df(30)
+    tw_res = compute_tw_chips_metrics(chips_df, price_df)
+    assert tw_res["chips_score"] >= 80.0
+    assert tw_res["trust_streak"] == 5
+    assert tw_res["foreign_streak"] == 5
+
+    us_res = compute_us_chips_metrics(
+        {
+            "inst_ownership_pct": 82.0,
+            "short_pct_float": 1.8,
+            "recommendation_mean": 1.6,
+            "analyst_count": 35,
+            "target_upside_pct": 22.0,
+            "insider_net_buys": 3,
+        }
+    )
+    assert us_res["chips_score"] >= 85.0
+
+
+def test_fundamental_hawkish_sensitivity():
+    strong_us = {
+        "pe": 22.0,
+        "forward_pe": 19.0,
+        "peg": 1.2,
+        "roe": 28.0,
+        "operating_margin": 31.0,
+        "rev_yoy": 24.0,
+        "earnings_growth": 26.0,
+        "fcf_yield": 5.2,
+        "debt_to_equity": 35.0,
+        "eps": 8.5,
+    }
+    weak_high_debt = {
+        "pe": 85.0,
+        "forward_pe": 70.0,
+        "roe": 4.0,
+        "operating_margin": 3.0,
+        "rev_yoy": -10.0,
+        "fcf_yield": -2.0,
+        "debt_to_equity": 260.0,
+        "eps": -1.2,
+    }
+    s_res = compute_fundamental_metrics("US", strong_us, rate_direction="hawkish")
+    w_res = compute_fundamental_metrics("US", weak_high_debt, rate_direction="hawkish")
+    assert s_res["fundamental_score"] >= 85.0
+    assert s_res["positive_eps"] is True
+    assert w_res["fundamental_score"] <= 30.0
+    assert w_res["positive_eps"] is False
+
+
+def test_macro_adjustment_and_clamping():
+    sector_map = load_sector_mapping(ROOT / "config" / "sector_mapping.yaml")
+    macro_ctx = {
+        "theme_adjustments": [
+            {"theme": "defense_aerospace", "score_delta": 12, "reason": "NDAA"},
+            {"theme": "cybersecurity", "score_delta": 10, "reason": "Vite CVE"},
+        ],
+        "explicit_tickers": [{"ticker": "LMT", "sentiment": "positive", "note": "軍售推進"}],
+    }
+    adj = compute_macro_adjustment(
+        "LMT", "US", "Industrials", "Aerospace & Defense", "Lockheed Martin", macro_ctx, sector_map, "swing"
+    )
+    assert adj.score_delta == 15.0  # Clamped at +15
+    assert adj.explicit_note == "軍售推進"
+
+
+def test_watchlist_csv_parsing(tmp_path: Path):
+    csv_file = tmp_path / "wl.csv"
+    csv_file.write_text(
+        "market,ticker,name,action,note\n"
+        "TW,2330,台積電,watch,核心持股\n"
+        "TW,8299,群聯,watch,記憶體\n"
+        "US,BRK.B,Berkshire,watch,防禦\n"
+        "US,SMCI,SuperMicro,exclude,排除\n",
+        encoding="utf-8",
+    )
+    watch, excl = parse_watchlist_csv(csv_file, tw_exchange_map={"2330": "TWSE", "8299": "TPEX"})
+    tickers = [w.ticker for w in watch]
+    assert tickers == ["2330.TW", "8299.TWO", "BRK-B"]
+    assert "SMCI" in excl
+    assert normalize_ticker("TW", "2330", {"2330": "TWSE"}) == ("2330.TW", "2330")
+
+
+def test_evaluate_and_render(tmp_path: Path):
+    import yaml
+
+    settings = yaml.safe_load((ROOT / "config" / "settings.yaml").read_text(encoding="utf-8"))
+    sector_map = load_sector_mapping(ROOT / "config" / "sector_mapping.yaml")
+    pdf = _make_price_df(240, 100.0, 0.002)
+    bench = _make_price_df(240, 100.0, 0.0005)
+    stock = evaluate_stock(
+        stock_meta={"ticker": "GOOGL", "code": "GOOGL", "market": "US", "name": "Alphabet", "sector": "Communication Services", "sub_industry": "Interactive Media & Services"},
+        price_df=pdf,
+        benchmark_df=bench,
+        fund={"pe": 22.0, "forward_pe": 20.0, "roe": 30.0, "operating_margin": 32.0, "rev_yoy": 15.0, "fcf_yield": 4.2, "inst_ownership_pct": 80.0, "recommendation_mean": 1.6, "analyst_count": 40, "target_upside_pct": 18.0, "eps": 7.5},
+        tw_chips_df=None,
+        macro_ctx={"market_regime": {"rate_direction": "hawkish", "key_summary": "測試"}, "theme_adjustments": [], "explicit_tickers": [], "upcoming_events": []},
+        sector_mapping=sector_map,
+        scoring_cfg=settings["scoring"],
+        is_watchlist=True,
+        watchlist_note="核心關注",
+    )
+    assert stock is not None
+    report_data = {
+        "run_date": "2026-12-14",
+        "generated_at": "2026-12-14 08:15:00",
+        "watchlist_source": "gdrive_sheet_live",
+        "gdrive_watchlist_url": "https://example.com",
+        "local_dashboard_path": str(tmp_path / "dashboard.html"),
+        "email_top_n": 6,
+        "stats": {"tw_scanned": 1, "us_scanned": 1},
+        "macro": {"sources": ["晨報"], "market_regime": {"rate_direction": "hawkish", "us_stance": "cautious", "tw_stance": "divergent", "key_summary": "測試總結"}, "theme_adjustments": [], "upcoming_events": ["12/17 台灣央行"]},
+        "executive_overview": "測試總覽",
+        "watchlist": [stock],
+        "tw_swing": [],
+        "tw_core": [],
+        "us_swing": [stock],
+        "us_core": [stock],
+    }
+    outputs = render_all_reports(report_data, tmp_path)
+    assert outputs["dashboard"].exists() and "GOOGL" in outputs["dashboard"].read_text(encoding="utf-8")
+    assert outputs["markdown"].exists() and "Alphabet" in outputs["markdown"].read_text(encoding="utf-8")
+    assert outputs["email_html"].exists() and "GOOGL" in outputs["email_html"].read_text(encoding="utf-8")
+
+
+def test_github_publisher_mocked(tmp_path: Path):
+    from unittest.mock import MagicMock
+
+    from src.report.github_publisher import GitHubPagesPublisher, git_blob_sha, load_dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("GITHUB_OWNER=alice\nGITHUB_TOKEN=ghp_test123\n", encoding="utf-8")
+    parsed = load_dotenv(env_file)
+    assert parsed["GITHUB_OWNER"] == "alice"
+    assert parsed["GITHUB_TOKEN"] == "ghp_test123"
+
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<h1>Hello</h1>", encoding="utf-8")
+    (site / "dates.json").write_text('{"dates":["2026-12-14"]}', encoding="utf-8")
+
+    unchanged_sha = git_blob_sha(b"<h1>Hello</h1>")
+    session = MagicMock()
+    session.headers = {}
+
+    def fake_get(url, **kwargs):
+        resp = MagicMock()
+        if url.endswith("/repos/alice/stock-dashboard"):
+            resp.status_code = 200
+            resp.json.return_value = {"name": "stock-dashboard"}
+        elif url.endswith("/contents/index.html"):
+            resp.status_code = 200
+            resp.json.return_value = {"sha": unchanged_sha}
+        elif url.endswith("/pages"):
+            resp.status_code = 200
+            resp.json.return_value = {"html_url": "https://alice.github.io/stock-dashboard/"}
+        else:
+            resp.status_code = 404
+        return resp
+
+    put_resp = MagicMock()
+    put_resp.status_code = 201
+    session.get.side_effect = fake_get
+    session.put.return_value = put_resp
+
+    pub = GitHubPagesPublisher(token="ghp_test123", owner="alice", repo="stock-dashboard", session=session)
+    res = pub.publish_directory(site)
+    assert res["url"] == "https://alice.github.io/stock-dashboard/"
+    assert res["stats"]["unchanged"] == 1
+    assert res["stats"]["created"] == 2  # .nojekyll + dates.json
+
