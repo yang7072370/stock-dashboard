@@ -140,6 +140,26 @@
     .m-expand { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 0.82rem; color: #e2e8f0; }
     .m-card.open .m-expand { display: block; }
 
+    .ticker-link {
+      color: var(--text); text-decoration: none; border-bottom: 1px dashed rgba(56, 189, 248, 0.55);
+      padding: 2px 3px; border-radius: 4px; transition: color 0.15s, border-color 0.15s, background 0.15s;
+      display: inline-flex; align-items: center; gap: 3px;
+    }
+    .ticker-link:hover, .ticker-link:active {
+      color: var(--accent); border-bottom-color: var(--accent); background: rgba(56, 189, 248, 0.1);
+    }
+    .ext-ico { font-size: 0.76em; color: var(--accent); opacity: 0.85; }
+    .ext-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+    .ext-btn {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;
+      border-radius: 7px; font-size: 0.77rem; font-weight: 600; text-decoration: none;
+      background: rgba(56, 189, 248, 0.11); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.32);
+      transition: 0.15s;
+    }
+    .ext-btn:hover, .ext-btn:active {
+      background: rgba(56, 189, 248, 0.22); color: #e0f2fe; border-color: var(--accent);
+    }
+
     .disclaimer {
       margin-top: 24px; padding: 12px 14px; border-radius: 10px;
       background: rgba(148,163,184,0.07); color: var(--muted); font-size: 0.78rem;
@@ -228,7 +248,11 @@
     <div class="wl-card">
       <div class="wl-header">
         <div>
+          {% if s.external_links %}
+          <a class="wl-ticker ticker-link" href="{{ s.external_links.primary }}" target="_blank" rel="noopener noreferrer" title="開新分頁查看 TradingView 即時報價與技術圖">{{ s.code }} {{ s.name }} <span class="ext-ico">↗</span></a>
+          {% else %}
           <span class="wl-ticker">{{ s.code }} {{ s.name }}</span>
+          {% endif %}
           <span class="badge badge-info">{{ s.market }}</span>
           {% if s.watchlist_note %}<span style="color: var(--muted); font-size: 0.76rem;">{{ s.watchlist_note }}</span>{% endif %}
         </div>
@@ -258,11 +282,17 @@
         {% for rf in s.risk_flags %}<span class="badge badge-warn">⚠ {{ rf }}</span>{% endfor %}
       </div>
       {% endif %}
+      {% if s.external_links %}
+      <div class="ext-links">
+        <a class="ext-btn" href="{{ s.external_links.chart }}" target="_blank" rel="noopener noreferrer">📈 TradingView 互動K線 ↗</a>
+        <a class="ext-btn" href="{{ s.external_links.secondary }}" target="_blank" rel="noopener noreferrer">{{ '🇹🇼' if s.market == 'TW' else '🇺🇸' }} {{ s.external_links.secondary_label }} ↗</a>
+      </div>
+      {% endif %}
     </div>
     {% endfor %}
   </div>
 
-  <div class="section-title">📈 雙軌選股精選清單（點擊展開詳情）</div>
+  <div class="section-title">📈 雙軌選股精選清單（點名稱看即時報價圖 ↗｜點空白處展開詳情）</div>
   <div class="tabs-bar">
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('tw_swing', this)">🇹🇼 台股波段 ({{ data.tw_swing|length }})</button>
@@ -372,6 +402,40 @@
     if (el) el.classList.toggle('open');
   }
 
+  function getExternalLinks(s) {
+    if (s.external_links && s.external_links.primary) {
+      return {
+        primary: s.external_links.primary,
+        primaryLabel: s.external_links.primary_label || 'TradingView',
+        chart: s.external_links.chart,
+        secondary: s.external_links.secondary,
+        secondaryLabel: s.external_links.secondary_label || (s.market === 'TW' ? 'Yahoo 奇摩技術分析' : 'Yahoo Finance 24H報價'),
+      };
+    }
+    const ticker = String(s.ticker || s.code || '').trim();
+    const code = String(s.code || ticker.split('.')[0]).trim();
+    if (s.market === 'TW') {
+      const isOtc = (s.exchange === 'TPEX') || ticker.toUpperCase().endsWith('.TWO');
+      const tvEx = isOtc ? 'TPEX' : 'TWSE';
+      const yhTicker = ticker.includes('.') ? ticker : `${code}.${isOtc ? 'TWO' : 'TW'}`;
+      return {
+        primary: `https://tw.tradingview.com/symbols/${tvEx}-${encodeURIComponent(code)}/`,
+        primaryLabel: 'TradingView',
+        chart: `https://tw.tradingview.com/chart/?symbol=${tvEx}:${encodeURIComponent(code)}`,
+        secondary: `https://tw.stock.yahoo.com/quote/${encodeURIComponent(yhTicker)}/technical-analysis`,
+        secondaryLabel: 'Yahoo 奇摩技術分析',
+      };
+    }
+    const tvSym = code.replace(/-/g, '.');
+    return {
+      primary: `https://tw.tradingview.com/symbols/${encodeURIComponent(tvSym)}/`,
+      primaryLabel: 'TradingView',
+      chart: `https://tw.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}`,
+      secondary: `https://finance.yahoo.com/quote/${encodeURIComponent(ticker)}/`,
+      secondaryLabel: 'Yahoo Finance 24H報價',
+    };
+  }
+
   function getFilteredRows() {
     const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
     let rows = [...(REPORT_DATA[currentTab] || [])];
@@ -424,11 +488,19 @@
       const fullText = s.ai_commentary || s.auto_summary || '';
       const briefText = fullText.slice(0, 76);
       const risksHtml = (s.risk_flags || []).map(r => `<span class="badge badge-warn">⚠ ${r}</span>`).join('');
+      const links = getExternalLinks(s);
+      const mFlag = s.market === 'TW' ? '🇹🇼' : '🇺🇸';
+      const extBtnsHtml = `
+        <div class="ext-links">
+          <a class="ext-btn" href="${links.chart}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">📈 TradingView 互動K線 ↗</a>
+          <a class="ext-btn" href="${links.secondary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${mFlag} ${links.secondaryLabel} ↗</a>
+        </div>
+      `;
 
       tblHtml += `
         <tr class="main-row" onclick="toggleDetail('${detailId}')">
           <td>${idx + 1}</td>
-          <td><strong>${s.code}</strong> ${s.name}${s.is_watchlist ? ' ⭐' : ''}</td>
+          <td><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 ${links.primaryLabel} 即時報價與技術圖"><strong>${s.code}</strong> ${s.name}<span class="ext-ico">↗</span></a>${s.is_watchlist ? ' ⭐' : ''}</td>
           <td style="color:var(--muted)">${s.sector}</td>
           <td class="num">${s.technical.close} <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%)</span></td>
           <td class="num"><span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span></td>
@@ -459,6 +531,7 @@
                 <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">深度入選解讀與風險提示</div>
                 <div style="font-size:0.84rem;color:#e2e8f0;margin-bottom:6px;">${fullText}</div>
                 <div>${risksHtml}</div>
+                ${extBtnsHtml}
               </div>
             </div>
           </td>
@@ -469,7 +542,7 @@
         <div class="m-card" id="${cardId}" onclick="toggleDetail('${cardId}')">
           <div class="m-card-top">
             <div>
-              <div class="m-title"><span class="m-rank">${idx + 1}</span>${s.code} ${s.name}${s.is_watchlist ? ' ⭐' : ''}</div>
+              <div class="m-title"><span class="m-rank">${idx + 1}</span><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 ${links.primaryLabel} 即時報價與技術圖">${s.code} ${s.name}<span class="ext-ico">↗</span></a>${s.is_watchlist ? ' ⭐' : ''}</div>
               <div class="m-sub">${s.sector} ｜ 支撐 ${s.technical.support} / 壓力 ${s.technical.resistance}</div>
             </div>
             <div class="m-right">
@@ -493,6 +566,7 @@
             <div style="margin-bottom:6px;color:#cbd5e1;"><strong>基本：</strong>${formatFundDetail(s)}</div>
             <div style="margin-bottom:6px;color:#f1f5f9;"><strong>完整解讀：</strong>${fullText}</div>
             <div>${risksHtml}</div>
+            ${extBtnsHtml}
           </div>
         </div>
       `;
