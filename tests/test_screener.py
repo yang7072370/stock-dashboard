@@ -281,3 +281,100 @@ def test_external_stock_links(tmp_path: Path):
     assert 'target="_blank"' in html
 
 
+def test_macro_indicators_parsers_and_four_masters(tmp_path: Path):
+    from src.analysis.four_masters import evaluate_four_masters
+    from src.data.macro_indicators import (
+        compute_you_cycle_guidance,
+        parse_tw_business_cycle_headlines,
+        parse_us_ism_pmi_headlines,
+    )
+
+    tw = parse_tw_business_cycle_headlines(
+        ["〈景氣燈號〉連11紅寫最長周期！10月續亮40分紅燈 國發會點名3大潛在風險"]
+    )
+    assert tw is not None
+    assert tw["light"] == "紅燈"
+    assert tw["score"] == 40
+    assert "連11紅" in tw["streak_note"]
+
+    pmi = parse_us_ism_pmi_headlines(
+        ["November ISM manufacturing PMI comes in at 55.4, above estimates - CNBC"]
+    )
+    assert pmi is not None
+    assert pmi["value"] == 55.4
+
+    guid = compute_you_cycle_guidance("紅燈", 40, 55.4, 4.86)
+    assert guid["tw"]["score"] == 2.0
+    assert "35%" in guid["tw"]["allocation"]
+
+    macro_ind = {
+        "us_10y_yield": 4.86,
+        "us_10y_change_20d_bps": 12.0,
+        "dxy": 105.9,
+        "dxy_change_20d": 0.8,
+        "tw_cycle": {"light": "紅燈", "score": 40, "streak_note": "連11紅", "period": "10月"},
+        "us_ism_pmi": {"value": 55.4, "period": "Nov"},
+        "you_guidance": guid,
+    }
+    sample_stock = {
+        "ticker": "2330.TW",
+        "code": "2330",
+        "market": "TW",
+        "name": "台積電",
+        "sector": "半導體業",
+        "exchange": "TWSE",
+        "is_watchlist": True,
+        "watchlist_note": "核心持股",
+        "swing_score": 78.0,
+        "core_score": 86.0,
+        "scores": {"swing_tech": 76.0, "core_tech": 82.0, "chips": 80.0, "fundamental": 96.0, "macro_swing": 6.0, "macro_core": 5.0},
+        "macro": {"themes_swing": [], "themes_core": []},
+        "technical": {
+            "close": 2050.0, "change_1d_pct": 1.99, "ma20": 2000.0, "ma60": 1920.0, "ma200": 1750.0,
+            "atr14": 45.0, "atr_pct": 2.2, "support": 1970.0, "resistance": 2120.0, "stop_ref": 1960.0,
+            "rsi14": 58.0, "rvol": 1.3, "rs_20d_pct": 6.5, "bias_20d_pct": 2.5,
+        },
+        "chips": {"chips_score": 80.0},
+        "fundamental": {"summary": {"pe": 24.0, "pb": 6.0, "rev_yoy": 42.0, "operating_margin": 44.0, "dividend_yield": 1.8}},
+        "auto_summary": "基本面強勁",
+        "risk_flags": [],
+        "ai_commentary": "",
+    }
+    fm = evaluate_four_masters(sample_stock, macro_ind)
+    for k in ("buffett", "livermore", "li_zhenyu", "you_tinghao"):
+        assert 1.0 <= fm["scores"][k] <= 5.0
+    assert 20.0 <= fm["swing_confidence_pct"] <= 100.0
+    assert 20.0 <= fm["core_confidence_pct"] <= 100.0
+    assert fm["swing_plan"]["entry"] and fm["swing_plan"]["stop_loss"] and fm["swing_plan"]["take_profit"]
+    assert fm["one_liner"]
+
+    # Verify rendered dashboard & markdown include Four Masters modal and 7-column table
+    sample_stock["four_masters"] = fm
+    report_data = {
+        "run_date": "2026-12-16",
+        "generated_at": "2026-12-16 08:15:00",
+        "watchlist_source": "local_yaml",
+        "gdrive_watchlist_url": "https://example.com",
+        "local_dashboard_path": str(tmp_path / "dashboard.html"),
+        "email_top_n": 6,
+        "stats": {"tw_scanned": 1, "us_scanned": 0},
+        "macro": {"sources": [], "market_regime": {"rate_direction": "hawkish", "key_summary": "test"}, "theme_adjustments": [], "upcoming_events": []},
+        "macro_indicators": macro_ind,
+        "executive_overview": "",
+        "watchlist": [sample_stock],
+        "tw_swing": [sample_stock],
+        "tw_core": [sample_stock],
+        "us_swing": [],
+        "us_core": [],
+    }
+    outs = render_all_reports(report_data, tmp_path)
+    html = outs["dashboard"].read_text(encoding="utf-8")
+    md = outs["markdown"].read_text(encoding="utf-8")
+    assert "mastersModal" in html
+    assert "四專家策略總表" in html
+    assert "台灣景氣對策信號燈" in html
+    assert "四位投資專家綜合分析與價位預判" in md
+    assert "預判進場價格區間" in md
+
+
+
