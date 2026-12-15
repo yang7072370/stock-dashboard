@@ -26,6 +26,7 @@ CODE_ALLOWLIST = [
     "config/settings.yaml",
     "config/sector_mapping.yaml",
     "config/watchlist.yaml",
+    "config/macro_indicators.yaml",
 ]
 CODE_DIRS = ["src", "tests"]
 WORKFLOW_PATH = ".github/workflows/daily_screener.yml"
