@@ -230,3 +230,54 @@ def test_github_publisher_mocked(tmp_path: Path):
     assert res["stats"]["unchanged"] == 1
     assert res["stats"]["created"] == 2  # .nojekyll + dates.json
 
+
+def test_external_stock_links(tmp_path: Path):
+    from src.report.renderer import build_external_links
+
+    twse = build_external_links({"market": "TW", "code": "2330", "ticker": "2330.TW", "exchange": "TWSE"})
+    assert twse["primary"] == "https://tw.tradingview.com/symbols/TWSE-2330/"
+    assert twse["chart"] == "https://tw.tradingview.com/chart/?symbol=TWSE:2330"
+    assert twse["secondary"] == "https://tw.stock.yahoo.com/quote/2330.TW/technical-analysis"
+
+    tpex = build_external_links({"market": "TW", "code": "8299", "ticker": "8299.TWO", "exchange": "TPEX"})
+    assert tpex["primary"] == "https://tw.tradingview.com/symbols/TPEX-8299/"
+    assert tpex["chart"] == "https://tw.tradingview.com/chart/?symbol=TPEX:8299"
+    assert tpex["secondary"] == "https://tw.stock.yahoo.com/quote/8299.TWO/technical-analysis"
+
+    us_cls = build_external_links({"market": "US", "code": "BRK-B", "ticker": "BRK-B"})
+    assert us_cls["primary"] == "https://tw.tradingview.com/symbols/BRK.B/"
+    assert us_cls["chart"] == "https://tw.tradingview.com/chart/?symbol=BRK.B"
+    assert us_cls["secondary"] == "https://finance.yahoo.com/quote/BRK-B/"
+
+    # Verify rendered HTML isolates link click from detail expansion
+    report_data = {
+        "run_date": "2026-12-15",
+        "generated_at": "2026-12-15 08:15:00",
+        "watchlist_source": "local_yaml",
+        "gdrive_watchlist_url": "https://example.com",
+        "local_dashboard_path": str(tmp_path / "dashboard.html"),
+        "email_top_n": 6,
+        "stats": {"tw_scanned": 1, "us_scanned": 1},
+        "macro": {"sources": [], "market_regime": {"rate_direction": "neutral", "key_summary": "test"}, "theme_adjustments": [], "upcoming_events": []},
+        "executive_overview": "",
+        "watchlist": [
+            {
+                "ticker": "2330.TW", "code": "2330", "market": "TW", "name": "台積電", "sector": "半導體業",
+                "exchange": "TWSE", "is_watchlist": True, "watchlist_note": "",
+                "swing_score": 60, "core_score": 80,
+                "scores": {"swing_tech": 55, "core_tech": 70, "chips": 60, "fundamental": 95, "macro_swing": 6, "macro_core": 5},
+                "macro": {"themes_swing": [], "themes_core": []},
+                "technical": {"close": 2050, "change_1d_pct": 1.0, "ma20": 2000, "ma60": 1950, "rsi14": 55, "rvol": 1.1, "rs_20d_pct": 2.0, "support": 1960, "resistance": 2200, "stop_ref": 1900},
+                "chips": {}, "fundamental": {"summary": {}}, "auto_summary": "test", "risk_flags": [], "ai_commentary": "",
+            }
+        ],
+        "tw_swing": [], "tw_core": [], "us_swing": [], "us_core": [],
+    }
+    outs = render_all_reports(report_data, tmp_path)
+    html = outs["dashboard"].read_text(encoding="utf-8")
+    assert "https://tw.tradingview.com/symbols/TWSE-2330/" in html
+    assert "https://tw.stock.yahoo.com/quote/2330.TW/technical-analysis" in html
+    assert "event.stopPropagation()" in html
+    assert 'target="_blank"' in html
+
+
