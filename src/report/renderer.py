@@ -55,6 +55,7 @@ def apply_commentary(
         report_data["executive_overview"] = raw["executive_overview"]
 
     stock_notes: dict[str, str] = raw.get("stock_commentaries", {}) or {}
+    master_notes: dict[str, str] = raw.get("masters_one_liners", {}) or {}
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
         for item in report_data.get(bucket, []) or []:
             t = item["ticker"]
@@ -62,6 +63,9 @@ def apply_commentary(
             note = stock_notes.get(t) or stock_notes.get(code)
             if note:
                 item["ai_commentary"] = note
+            m_note = master_notes.get(t) or master_notes.get(code)
+            if m_note and isinstance(item.get("four_masters"), dict):
+                item["four_masters"]["one_liner"] = m_note
     return report_data
 
 
