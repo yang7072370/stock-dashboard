@@ -292,14 +292,15 @@ def generate_commentary_with_gemini(
     report_data: dict[str, Any],
 ) -> dict[str, Any]:
     """Use Gemini API to write Traditional Chinese executive overview & stock commentaries."""
-    # Build compact digest of watchlist + top 6 per track to stay concise and accurate
+    # Build compact digest of watchlist + top 10 per track for commentary & 4-masters one-liners
     compact_stocks: dict[str, dict[str, Any]] = {}
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
-        limit = 20 if bucket == "watchlist" else 6
+        limit = 20 if bucket == "watchlist" else 10
         for s in (report_data.get(bucket) or [])[:limit]:
             t = s["ticker"]
             if t in compact_stocks:
                 continue
+            fm = s.get("four_masters") or {}
             compact_stocks[t] = {
                 "ticker": t,
                 "name": s["name"],
@@ -316,12 +317,14 @@ def generate_commentary_with_gemini(
                 "rsi14": s["technical"]["rsi14"],
                 "auto_summary": s["auto_summary"],
                 "risk_flags": s["risk_flags"],
+                "four_masters_scores": fm.get("scores"),
+                "stage_tag": fm.get("stage_tag"),
             }
 
-    prompt = f"""你是專業的台美股投資研究顧問。請依據今日（{report_data.get('run_date')}）的宏觀脈絡與以下量化篩選結果，以**繁體中文**撰寫精煉、有洞察力且具風控意識的總覽與個股解讀。
+    prompt = f"""你是專業的台美股投資研究顧問。請依據今日（{report_data.get('run_date')}）的宏觀脈絡、總經定錨（10Y美債/台灣景氣燈號/美國ISM PMI）與以下量化篩選及四專家（巴菲特/李佛摩/李鎮宇/游庭皓）評分結果，以**繁體中文**撰寫精煉且具風控意識的總覽與個股點評。
 
-宏觀脈絡：
-{json.dumps(report_data.get('macro', {}), ensure_ascii=False)}
+宏觀脈絡與總經指標：
+{json.dumps({'macro': report_data.get('macro', {}), 'indicators': report_data.get('macro_indicators', {})}, ensure_ascii=False)}
 
 入選與追蹤標的數據：
 {json.dumps(list(compact_stocks.values()), ensure_ascii=False)}
@@ -330,10 +333,13 @@ def generate_commentary_with_gemini(
 {{
   "executive_overview": "150-220字，分點說明今日市場主軸、短線波段操作建議、中長線配置方向與風險事件提醒",
   "stock_commentaries": {{
-    "TICKER（例如 2330.TW 或 GOOGL）": "60-95字白話深度解讀：以【一句定位】開頭，結合該股的技術支撐/壓力、籌碼/基本面亮點、與今日簡報之關聯，並點出操作風險或觀察點"
+    "TICKER（例如 2330.TW 或 GOOGL）": "55-85字白話深度解讀：以【一句定位】開頭，結合技術支撐/壓力、籌碼/基本面亮點與風險觀察點"
+  }},
+  "masters_one_liners": {{
+    "TICKER（例如 2330.TW 或 GOOGL）": "35-60字四專家一句話綜合點評：精準點出巴菲特、李佛摩、李鎮宇、游庭皓最一致的共識亮點，或彼此衝突的最大風險"
   }}
 }}
-請務必為上述清單中的每一檔 ticker 都撰寫 stock_commentaries。"""
+請務必為上述清單中的每一檔 ticker 都撰寫 stock_commentaries 與 masters_one_liners。"""
 
     model_override = os.environ.get("GEMINI_MODEL") or None
     return _call_gemini_json(api_key, prompt, model_override=model_override)
