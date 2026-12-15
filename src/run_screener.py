@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from src.analysis.four_masters import evaluate_four_masters
 from src.analysis.macro_schema import (
     extract_explicit_tickers,
     load_macro_context,
@@ -19,6 +20,7 @@ from src.analysis.macro_schema import (
 from src.analysis.scoring import evaluate_stock
 from src.analysis.technical import compute_technical_metrics
 from src.data.cache_db import MarketCacheDB
+from src.data.macro_indicators import fetch_macro_indicators
 from src.data.tw_fetcher import (
     batch_download_prices,
     enrich_tw_chips_with_finmind,
@@ -242,6 +244,24 @@ def run_pipeline(
     wl_order = {w.ticker: i for i, w in enumerate(wl_info["watch"])}
     watchlist_results.sort(key=lambda x: wl_order.get(x["ticker"], 999))
 
+    # Fetch live macro anchors (10Y Yield, DXY, TW Business Cycle Light, US ISM PMI)
+    # and run Four Investment Masters evaluation across Watchlist + Top 10 of every track
+    macro_indicators = fetch_macro_indicators(ROOT_DIR / "config" / "macro_indicators.yaml")
+    fm_weights = settings.get("scoring", {}).get("four_masters")
+    fm_cache: dict[str, dict[str, Any]] = {}
+    for bucket, limit in (
+        (watchlist_results, len(watchlist_results)),
+        (tw_swing, 10),
+        (tw_core, 10),
+        (us_swing, 10),
+        (us_core, 10),
+    ):
+        for item in bucket[:limit]:
+            t = item["ticker"]
+            if t not in fm_cache:
+                fm_cache[t] = evaluate_four_masters(item, macro_indicators, weights_cfg=fm_weights)
+            item["four_masters"] = fm_cache[t]
+
     report_data = {
         "run_date": date_str,
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -255,6 +275,7 @@ def run_pipeline(
             "us_scanned": len(us_evaluated),
         },
         "macro": macro_ctx,
+        "macro_indicators": macro_indicators,
         "executive_overview": "",
         "watchlist": watchlist_results,
         "tw_swing": tw_swing,
@@ -286,6 +307,17 @@ def main() -> None:
         settings = yaml.safe_load((ROOT_DIR / "config" / "settings.yaml").read_text(encoding="utf-8"))
         if settings.get("report", {}).get("mobile_dashboard_url"):
             data["mobile_dashboard_url"] = settings["report"]["mobile_dashboard_url"]
+        if not data.get("macro_indicators"):
+            data["macro_indicators"] = fetch_macro_indicators(ROOT_DIR / "config" / "macro_indicators.yaml")
+        fm_weights = settings.get("scoring", {}).get("four_masters")
+        fm_cache: dict[str, dict[str, Any]] = {}
+        for bname, lim in (("watchlist", 50), ("tw_swing", 10), ("tw_core", 10), ("us_swing", 10), ("us_core", 10)):
+            for item in (data.get(bname) or [])[:lim]:
+                t = item["ticker"]
+                if not item.get("four_masters"):
+                    if t not in fm_cache:
+                        fm_cache[t] = evaluate_four_masters(item, data["macro_indicators"], weights_cfg=fm_weights)
+                    item["four_masters"] = fm_cache[t]
         outputs = render_all_reports(
             data,
             sel_path.parent,
