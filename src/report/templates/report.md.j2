@@ -57,5 +57,28 @@
 {% for s in data.us_core %}| {{ loop.index }} | **{{ s.code }} {{ s.name }}** | {{ s.sector }} | {{ s.technical.close }} ({{ "%+.2f"|format(s.technical.change_1d_pct) }}%) | **{{ s.core_score }}** | {{ s.scores.fundamental }} | {{ s.scores.core_tech }} | {{ s.scores.chips }} | {{ "%+.0f"|format(s.scores.macro_core) }} | {{ s.technical.support }} / {{ s.technical.resistance }} | {{ s.ai_commentary if s.ai_commentary else s.auto_summary }} |
 {% endfor %}
 
+{% if data.macro_indicators %}
+---
+
+## 🧠 四位投資專家綜合分析與價位預判（Top 10）
+{% set mi = data.macro_indicators %}
+- **總經定錨**：10 年期美債殖利率 `{{ "%.2f"|format(mi.us_10y_yield) }}%` ｜ 美元指數 `{{ "%.2f"|format(mi.dxy) }}` ｜ 台灣景氣對策信號燈 **`{{ mi.tw_cycle.light }} {{ mi.tw_cycle.score }} 分`**（建議水位 `{{ mi.you_guidance.tw.allocation }}`）｜ 美國 ISM 製造業 PMI **`{{ mi.us_ism_pmi.value }}`**（建議水位 `{{ mi.you_guidance.us.allocation }}`）
+
+{% set master_tables = [
+  ("🇹🇼 台股・短波前十名（四專家評估）", data.tw_swing[:10], "swing"),
+  ("🇹🇼 台股・長波前十名（四專家評估）", data.tw_core[:10], "core"),
+  ("🇺🇸 美股・短波前十名（四專家評估）", data.us_swing[:10], "swing"),
+  ("🇺🇸 美股・長波前十名（四專家評估）", data.us_core[:10], "core")
+] %}
+{% for title, items, mode in master_tables %}
+### {{ title }}
+
+| 排名與個股 | 目前參考價 | 四專家信心度 (巴/李/鎮/游｜綜合%) | 預判進場價格區間 | 停損價格 | 獲利目標價 | 一句話綜合點評 |
+| :--- | :---: | :---: | :--- | :--- | :--- | :--- |
+{% for s in items %}{% if s.four_masters %}{% set fm = s.four_masters %}{% set pl = fm.swing_plan if mode == "swing" else fm.core_plan %}{% set conf = fm.swing_confidence_pct if mode == "swing" else fm.core_confidence_pct %}| {{ loop.index }}. **{{ s.code }} {{ s.name }}** | {{ s.technical.close }} | 巴{{ fm.scores.buffett }}/李{{ fm.scores.livermore }}/鎮{{ fm.scores.li_zhenyu }}/游{{ fm.scores.you_tinghao }} (**{{ "%.1f"|format(conf) }}%**) | {{ pl.entry }} | {{ pl.stop_loss }} | {{ pl.take_profit }} | {{ fm.one_liner }} |
+{% endif %}{% endfor %}
+{% endfor %}
+{% endif %}
+
 ---
 *免責聲明：本報告為自動化量化篩選與資訊彙整工具產出，僅供研究參考，不構成任何投資建議。*
