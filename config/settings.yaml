@@ -39,6 +39,17 @@ scoring:
     filters:
       min_fundamental_score: 55
       require_positive_eps: true
+  four_masters:
+    swing_weights:
+      buffett: 0.10
+      livermore: 0.45
+      li_zhenyu: 0.20
+      you_tinghao: 0.25
+    core_weights:
+      buffett: 0.35
+      livermore: 0.15
+      li_zhenyu: 0.30
+      you_tinghao: 0.20
 report:
   top_n_per_track: 12
   email_top_n: 6
