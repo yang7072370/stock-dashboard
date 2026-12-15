@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -12,6 +13,35 @@ from .site_builder import build_static_site
 
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
+
+
+def build_external_links(stock: dict[str, Any]) -> dict[str, str]:
+    """Build verified third-party quote & technical chart URLs for TW and US stocks."""
+    ticker = str(stock.get("ticker") or stock.get("code") or "").strip()
+    code = str(stock.get("code") or ticker.split(".")[0]).strip()
+    market = str(stock.get("market") or "US").upper()
+
+    if market == "TW":
+        exchange = str(stock.get("exchange") or "").upper()
+        is_otc = exchange == "TPEX" or ticker.upper().endswith(".TWO")
+        tv_ex = "TPEX" if is_otc else "TWSE"
+        yh_ticker = ticker if "." in ticker else f"{code}.{'TWO' if is_otc else 'TW'}"
+        return {
+            "primary": f"https://tw.tradingview.com/symbols/{tv_ex}-{quote(code)}/",
+            "primary_label": "TradingView",
+            "chart": f"https://tw.tradingview.com/chart/?symbol={tv_ex}:{quote(code)}",
+            "secondary": f"https://tw.stock.yahoo.com/quote/{quote(yh_ticker)}/technical-analysis",
+            "secondary_label": "Yahoo 奇摩技術分析",
+        }
+
+    tv_sym = code.replace("-", ".")
+    return {
+        "primary": f"https://tw.tradingview.com/symbols/{quote(tv_sym)}/",
+        "primary_label": "TradingView",
+        "chart": f"https://tw.tradingview.com/chart/?symbol={quote(tv_sym)}",
+        "secondary": f"https://finance.yahoo.com/quote/{quote(ticker)}/",
+        "secondary_label": "Yahoo Finance 24H報價",
+    }
 
 
 def apply_commentary(
@@ -43,6 +73,11 @@ def render_all_reports(
     """Write selection_data.json, dashboard.html, report.md, and email_body.html."""
     output_dir.mkdir(parents=True, exist_ok=True)
     data = apply_commentary(report_data, commentary_path)
+
+    # Enrich all stock entries with verified external chart/quote links
+    for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
+        for item in data.get(bucket, []) or []:
+            item["external_links"] = build_external_links(item)
 
     # Persist updated JSON
     json_path = output_dir / "selection_data.json"
