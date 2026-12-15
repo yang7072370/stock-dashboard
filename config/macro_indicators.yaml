@@ -1,0 +1,13 @@
+# 總經定錨指標保底基準值（每次執行會自動即時抓取最新數值；若當次網路或 RSS 解析暫時失敗則降級採用本檔）
+tw_business_cycle:
+  period: "2026-10"
+  light: "紅燈"       # 藍燈 / 黃藍燈 / 綠燈 / 黃紅燈 / 紅燈
+  score: 40
+  streak_note: "連11紅"
+
+us_ism_pmi:
+  period: "2026-11"
+  value: 55.4
+
+us_10y_yield_fallback: 4.86
+dxy_fallback: 105.9
