@@ -159,6 +159,75 @@
     .ext-btn:hover, .ext-btn:active {
       background: rgba(56, 189, 248, 0.22); color: #e0f2fe; border-color: var(--accent);
     }
+    .fm-btn {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;
+      border-radius: 7px; font-size: 0.77rem; font-weight: 700; cursor: pointer;
+      background: rgba(129, 140, 248, 0.16); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.45);
+      transition: 0.15s;
+    }
+    .fm-btn:hover, .fm-btn:active { background: rgba(129, 140, 248, 0.3); color: #ffffff; border-color: #a5b4fc; }
+
+    /* Macro Anchor Bar (10Y / DXY / TW Light / US ISM PMI) */
+    .macro-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .macro-tile {
+      background: linear-gradient(145deg, #0f172a, #172033); border: 1px solid var(--border);
+      border-radius: 11px; padding: 11px 14px;
+    }
+    .macro-tile-lbl { font-size: 0.74rem; color: var(--muted); display: flex; justify-content: space-between; }
+    .macro-tile-val { font-size: 1.15rem; font-weight: 800; margin: 3px 0; display: flex; align-items: center; gap: 6px; }
+    .macro-tile-sub { font-size: 0.75rem; color: #cbd5e1; }
+    .light-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+    .light-red { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.7); }
+    .light-amber { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.7); }
+    .light-green { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.7); }
+    .light-cyan { background: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.7); }
+    .light-blue { background: #3b82f6; box-shadow: 0 0 8px rgba(59,130,246,0.7); }
+
+    /* View Mode Switch */
+    .view-switch { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 3px; }
+    .view-btn {
+      padding: 6px 12px; border-radius: 7px; border: none; background: transparent;
+      color: var(--muted); font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .view-btn.active { background: var(--accent-2); color: #ffffff; }
+
+    /* Four Masters Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #0f172a; border: 1px solid #334155; border-radius: 16px;
+      width: 100%; max-width: 780px; max-height: 90vh; overflow-y: auto;
+      padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px;
+    }
+    .modal-close {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      width: 32px; height: 32px; border-radius: 8px; font-size: 1rem; cursor: pointer;
+    }
+    .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0 14px; }
+    .plan-box { background: #111827; border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .plan-box-title { font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .plan-box-val { font-size: 0.88rem; font-weight: 700; color: var(--text); }
+    .masters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .master-card { background: #111827; border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .master-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+    .master-name { font-weight: 700; font-size: 0.9rem; color: #e2e8f0; }
+    .master-score { font-weight: 800; font-size: 0.88rem; color: #fbbf24; }
+    .master-desc { font-size: 0.81rem; color: #cbd5e1; margin-top: 6px; }
+    .oneliner-box {
+      margin-top: 14px; background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.4);
+      border-radius: 10px; padding: 11px 14px; font-size: 0.87rem; color: #e0e7ff;
+    }
 
     .disclaimer {
       margin-top: 24px; padding: 12px 14px; border-radius: 10px;
@@ -172,7 +241,7 @@
       .tab-btn { padding: 9px 8px; font-size: 0.83rem; text-align: center; }
       .controls-right { width: 100%; }
       .search-box { flex: 1; min-width: 0; }
-      .table-wrap { display: none; }
+      .table-wrap { display: none !important; }
       .mobile-list { display: flex; }
       .watchlist-grid { grid-template-columns: 1fr; }
     }
@@ -195,6 +264,48 @@
       <span class="btn">⏰ 週一～五 08:15</span>
     </div>
   </header>
+
+  {% if data.macro_indicators %}
+  {% set mi = data.macro_indicators %}
+  <div class="macro-bar">
+    <div class="macro-tile">
+      <div class="macro-tile-lbl"><span>🇹🇼 台灣景氣對策信號燈</span><span>游庭皓定錨</span></div>
+      <div class="macro-tile-val">
+        <span class="light-dot light-{{ mi.you_guidance.tw.badge }}"></span>
+        {{ mi.tw_cycle.light }} {{ mi.tw_cycle.score }} 分
+        {% if mi.tw_cycle.streak_note %}<span class="badge badge-warn">{{ mi.tw_cycle.streak_note }}</span>{% endif %}
+      </div>
+      <div class="macro-tile-sub">台股建議水位：<strong>{{ mi.you_guidance.tw.allocation }}</strong>（{{ mi.you_guidance.tw.stance }}）</div>
+    </div>
+    <div class="macro-tile">
+      <div class="macro-tile-lbl"><span>🏭 美國 ISM 製造業 PMI</span><span>游庭皓定錨</span></div>
+      <div class="macro-tile-val">
+        <span class="light-dot light-{{ mi.you_guidance.us.badge }}"></span>
+        {{ mi.us_ism_pmi.value }}
+        {% if mi.us_ism_pmi.period %}<span style="font-size:0.75rem;color:var(--muted);">({{ mi.us_ism_pmi.period }})</span>{% endif %}
+      </div>
+      <div class="macro-tile-sub">美股建議水位：<strong>{{ mi.you_guidance.us.allocation }}</strong>（{{ mi.you_guidance.us.stance }}）</div>
+    </div>
+    <div class="macro-tile">
+      <div class="macro-tile-lbl"><span>🇺🇸 10 年期美債殖利率</span><span>李鎮宇定錨</span></div>
+      <div class="macro-tile-val">
+        {{ '%.2f'|format(mi.us_10y_yield) }}%
+        <span style="font-size:0.78rem;" class="{{ 'neg' if mi.us_10y_change_20d_bps > 0 else 'pos' }}">
+          ({{ '%+.0f'|format(mi.us_10y_change_20d_bps) }} bps / 20D)
+        </span>
+      </div>
+      <div class="macro-tile-sub">無風險資金成本門檻（高利率壓抑高 PE 估值）</div>
+    </div>
+    <div class="macro-tile">
+      <div class="macro-tile-lbl"><span>💵 美元指數 (DXY)</span><span>資金流向</span></div>
+      <div class="macro-tile-val">
+        {{ '%.2f'|format(mi.dxy) }}
+        <span style="font-size:0.78rem;color:var(--muted);">({{ '%+.2f'|format(mi.dxy_change_20d) }} / 20D)</span>
+      </div>
+      <div class="macro-tile-sub">強勢美元壓抑外資新興市場配置；弱勢有利資金回流</div>
+    </div>
+  </div>
+  {% endif %}
 
   {% if data.executive_overview %}
   <div class="card" style="margin-bottom: 16px; border-color: rgba(56,189,248,0.38);">
@@ -282,17 +393,28 @@
         {% for rf in s.risk_flags %}<span class="badge badge-warn">⚠ {{ rf }}</span>{% endfor %}
       </div>
       {% endif %}
-      {% if s.external_links %}
+      {% if s.external_links or s.four_masters %}
       <div class="ext-links">
+        {% if s.four_masters %}
+        <button class="fm-btn" type="button" onclick="openMastersModal('{{ s.ticker }}', 'core')">🧠 四專家 ({{ s.four_masters.core_confidence_pct|round|int }}%)</button>
+        {% endif %}
+        {% if s.external_links %}
         <a class="ext-btn" href="{{ s.external_links.chart }}" target="_blank" rel="noopener noreferrer">📈 TradingView 互動K線 ↗</a>
         <a class="ext-btn" href="{{ s.external_links.secondary }}" target="_blank" rel="noopener noreferrer">{{ '🇹🇼' if s.market == 'TW' else '🇺🇸' }} {{ s.external_links.secondary_label }} ↗</a>
+        {% endif %}
       </div>
       {% endif %}
     </div>
     {% endfor %}
   </div>
 
-  <div class="section-title">📈 雙軌選股精選清單（點名稱看即時報價圖 ↗｜點空白處展開詳情）</div>
+  <div class="section-title" style="justify-content: space-between; flex-wrap: wrap;">
+    <span>📈 雙軌選股精選清單（點名稱看報價圖 ↗｜點 🧠 看四專家價位預判）</span>
+    <div class="view-switch">
+      <button id="viewQuantBtn" class="view-btn active" type="button" onclick="switchViewMode('quant')">📊 量化四維清單</button>
+      <button id="viewMastersBtn" class="view-btn" type="button" onclick="switchViewMode('masters')">🧠 四專家策略總表 (Top 10)</button>
+    </div>
+  </div>
   <div class="tabs-bar">
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('tw_swing', this)">🇹🇼 台股波段 ({{ data.tw_swing|length }})</button>
@@ -304,6 +426,7 @@
       <input id="searchInput" class="search-box" type="text" placeholder="搜尋代號、名稱或產業..." oninput="renderAll()" />
       <select id="sortSelect" class="select-ctl" onchange="setSortFromDropdown(this.value)" aria-label="排序方式">
         <option value="track_score">依綜合分</option>
+        <option value="masters_conf">依四專家信心度</option>
         <option value="tech">依技術分</option>
         <option value="chips">依籌碼分</option>
         <option value="fundamental">依基本分</option>
@@ -313,8 +436,8 @@
     </div>
   </div>
 
-  <!-- Desktop Table View -->
-  <div class="table-wrap">
+  <!-- Desktop Table View (Quant Mode) -->
+  <div class="table-wrap" id="quantTableWrap">
     <table>
       <thead>
         <tr>
@@ -323,6 +446,7 @@
           <th onclick="sortBy('sector')">產業 ⇅</th>
           <th class="num" onclick="sortBy('close')">收盤 / 漲跌 ⇅</th>
           <th class="num" onclick="sortBy('track_score')">綜合分 ⇅</th>
+          <th class="num" onclick="sortBy('masters_conf')">四專家 ⇅</th>
           <th class="num" onclick="sortBy('tech')">技術 ⇅</th>
           <th class="num" onclick="sortBy('chips')">籌碼 ⇅</th>
           <th class="num" onclick="sortBy('fundamental')">基本 ⇅</th>
@@ -335,8 +459,47 @@
     </table>
   </div>
 
+  <!-- Desktop Table View (Four Masters Strategy 7-Column Mode) -->
+  <div class="table-wrap" id="mastersTableWrap" style="display:none;">
+    <table>
+      <thead>
+        <tr>
+          <th># / 標的</th>
+          <th class="num">目前參考價</th>
+          <th>四專家信心度 (巴/李/鎮/游)</th>
+          <th>預判進場區間 (策略)</th>
+          <th>停損價格 (觸發條件)</th>
+          <th>獲利目標 / 移動停利</th>
+          <th>一句話綜合點評</th>
+        </tr>
+      </thead>
+      <tbody id="mastersTableBody"></tbody>
+    </table>
+  </div>
+
   <!-- Mobile Card View -->
   <div class="mobile-list" id="mobileList"></div>
+
+  <!-- Four Masters Modal -->
+  <div id="mastersModal" class="modal-backdrop" onclick="if(event.target===this) closeMastersModal()">
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div id="modalTitle" style="font-size:1.15rem;font-weight:800;"></div>
+          <div id="modalSub" style="font-size:0.82rem;color:var(--muted);margin-top:3px;"></div>
+        </div>
+        <button class="modal-close" type="button" onclick="closeMastersModal()" aria-label="關閉">✕</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div class="view-switch">
+          <button id="modalSwingBtn" class="view-btn active" type="button" onclick="setModalTrack('swing')">⚡ 短波視角 (李45/游25/鎮20/巴10)</button>
+          <button id="modalCoreBtn" class="view-btn" type="button" onclick="setModalTrack('core')">🏛️ 長波視角 (巴35/鎮30/游20/李15)</button>
+        </div>
+        <div id="modalConfBadge" style="font-size:1rem;font-weight:800;"></div>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
 
   <div class="disclaimer">
     免責聲明：本報表由量化引擎結合公開金融資料（TWSE/TPEX OpenAPI、FinMind、yfinance）與個人每日新聞簡報彙整，僅供研究初篩輔助，不構成任何投資建議。
@@ -346,8 +509,20 @@
 <script>
   const REPORT_DATA = {{ data_json | safe }};
   let currentTab = 'tw_swing';
+  let currentViewMode = 'quant'; // 'quant' or 'masters'
   let sortField = 'track_score';
   let sortAsc = false;
+  let activeModalStock = null;
+  let activeModalTrack = 'swing';
+
+  const STOCK_BY_TICKER = {};
+  ['watchlist', 'tw_swing', 'tw_core', 'us_swing', 'us_core'].forEach(b => {
+    (REPORT_DATA[b] || []).forEach(s => {
+      if (!STOCK_BY_TICKER[s.ticker] || (s.four_masters && !STOCK_BY_TICKER[s.ticker].four_masters)) {
+        STOCK_BY_TICKER[s.ticker] = s;
+      }
+    });
+  });
 
   function scoreClass(v) {
     if (v >= 72) return 'sc-high';
@@ -357,6 +532,118 @@
   function getTrackScore(s) { return currentTab.endsWith('swing') ? s.swing_score : s.core_score; }
   function getTechScore(s) { return currentTab.endsWith('swing') ? s.scores.swing_tech : s.scores.core_tech; }
   function getMacroScore(s) { return currentTab.endsWith('swing') ? s.scores.macro_swing : s.scores.macro_core; }
+  function getMastersConf(s) {
+    if (!s.four_masters) return -1;
+    return currentTab.endsWith('swing') ? s.four_masters.swing_confidence_pct : s.four_masters.core_confidence_pct;
+  }
+
+  function switchViewMode(mode) {
+    currentViewMode = mode;
+    document.getElementById('viewQuantBtn').classList.toggle('active', mode === 'quant');
+    document.getElementById('viewMastersBtn').classList.toggle('active', mode === 'masters');
+    const isMobile = window.innerWidth <= 820;
+    if (!isMobile) {
+      document.getElementById('quantTableWrap').style.display = mode === 'quant' ? 'block' : 'none';
+      document.getElementById('mastersTableWrap').style.display = mode === 'masters' ? 'block' : 'none';
+    }
+    renderAll();
+  }
+
+  function formatStars(v) {
+    const full = Math.floor(v);
+    const half = (v - full) >= 0.5 ? '½' : '';
+    return '★'.repeat(full) + half + ` (${v.toFixed(1)}/5)`;
+  }
+
+  function openMastersModal(ticker, track) {
+    const s = STOCK_BY_TICKER[ticker];
+    if (!s || !s.four_masters) return;
+    activeModalStock = s;
+    activeModalTrack = track || (currentTab.endsWith('swing') ? 'swing' : 'core');
+    renderModalContent();
+    document.getElementById('mastersModal').classList.add('open');
+  }
+
+  function setModalTrack(track) {
+    activeModalTrack = track;
+    renderModalContent();
+  }
+
+  function closeMastersModal() {
+    document.getElementById('mastersModal').classList.remove('open');
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMastersModal();
+  });
+
+  function renderModalContent() {
+    const s = activeModalStock;
+    if (!s || !s.four_masters) return;
+    const fm = s.four_masters;
+    const sc = fm.scores;
+    const isSwing = activeModalTrack === 'swing';
+    const conf = isSwing ? fm.swing_confidence_pct : fm.core_confidence_pct;
+    const plan = isSwing ? fm.swing_plan : fm.core_plan;
+    const links = getExternalLinks(s);
+    const chg = s.technical.change_1d_pct;
+    const mFlag = s.market === 'TW' ? '🇹🇼' : '🇺🇸';
+
+    document.getElementById('modalSwingBtn').classList.toggle('active', isSwing);
+    document.getElementById('modalCoreBtn').classList.toggle('active', !isSwing);
+    document.getElementById('modalTitle').innerHTML =
+      `<a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer">${s.code} ${s.name}<span class="ext-ico">↗</span></a> <span class="badge badge-info">${s.sector}</span> <span class="badge badge-warn">${fm.stage_tag}</span>`;
+    document.getElementById('modalSub').innerHTML =
+      `目前參考價：<strong>${s.technical.close}</strong> (<span class="${chg >= 0 ? 'pos' : 'neg'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>) ｜ 游庭皓建議總體水位：<strong>${fm.allocation_hint}</strong>`;
+    document.getElementById('modalConfBadge').innerHTML =
+      `綜合信心度：<span class="score-chip ${scoreClass(conf)}">${conf.toFixed(1)}%</span>`;
+
+    const mastersList = [
+      { key: 'buffett', name: '🏛️ 巴菲特（價值與護城河）', weight: isSwing ? '10%' : '35%', val: sc.buffett, desc: fm.details.buffett },
+      { key: 'livermore', name: '⚡ 李佛摩（順勢突破與關鍵點）', weight: isSwing ? '45%' : '15%', val: sc.livermore, desc: fm.details.livermore },
+      { key: 'li_zhenyu', name: '🌐 李鎮宇（總經與利率估值）', weight: isSwing ? '20%' : '30%', val: sc.li_zhenyu, desc: fm.details.li_zhenyu },
+      { key: 'you_tinghao', name: '🧭 游庭皓（景氣循環與水位）', weight: isSwing ? '25%' : '20%', val: sc.you_tinghao, desc: fm.details.you_tinghao },
+    ];
+
+    document.getElementById('modalBody').innerHTML = `
+      <div class="plan-grid">
+        <div class="plan-box" style="border-color:rgba(56,189,248,0.4);">
+          <div class="plan-box-title">🎯 預判進場價格區間</div>
+          <div class="plan-box-val" style="color:#7dd3fc;">${plan.entry}</div>
+        </div>
+        <div class="plan-box" style="border-color:rgba(239,68,68,0.4);">
+          <div class="plan-box-title">🛑 嚴格停損價格（觸發條件）</div>
+          <div class="plan-box-val" style="color:#fca5a5;">${plan.stop_loss}</div>
+        </div>
+        <div class="plan-box" style="border-color:rgba(34,197,94,0.4);">
+          <div class="plan-box-title">🏆 獲利目標 / 移動停利</div>
+          <div class="plan-box-val" style="color:#86efac;">${plan.take_profit}</div>
+        </div>
+      </div>
+
+      <div class="masters-grid">
+        ${mastersList.map(m => `
+          <div class="master-card">
+            <div class="master-head">
+              <span class="master-name">${m.name} <span style="font-size:0.74rem;color:var(--muted);">(${m.weight})</span></span>
+              <span class="master-score">${formatStars(m.val)}</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${(m.val/5)*100}%"></div></div>
+            <div class="master-desc">${m.desc}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="oneliner-box">
+        <strong>💬 四專家一句話綜合點評：</strong>${fm.one_liner}
+      </div>
+
+      <div class="ext-links" style="margin-top:12px;">
+        <a class="ext-btn" href="${links.chart}" target="_blank" rel="noopener noreferrer">📈 TradingView 互動K線 ↗</a>
+        <a class="ext-btn" href="${links.secondary}" target="_blank" rel="noopener noreferrer">${mFlag} ${links.secondaryLabel} ↗</a>
+      </div>
+    `;
+  }
 
   function switchTab(tab, btn) {
     currentTab = tab;
@@ -449,6 +736,7 @@
     rows.sort((a, b) => {
       const val = (s) => {
         if (sortField === 'track_score') return getTrackScore(s);
+        if (sortField === 'masters_conf') return getMastersConf(s);
         if (sortField === 'tech') return getTechScore(s);
         if (sortField === 'chips') return s.scores.chips;
         if (sortField === 'fundamental') return s.scores.fundamental;
@@ -466,15 +754,19 @@
   function renderAll() {
     const rows = getFilteredRows();
     const tbody = document.getElementById('tableBody');
+    const mTbody = document.getElementById('mastersTableBody');
     const mobileList = document.getElementById('mobileList');
+    const trackKey = currentTab.endsWith('swing') ? 'swing' : 'core';
 
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:24px;">查無符合條件之標的</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:24px;">查無符合條件之標的</td></tr>';
+      mTbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">查無符合條件之標的</td></tr>';
       mobileList.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">查無符合條件之標的</div>';
       return;
     }
 
     let tblHtml = '';
+    let mTblHtml = '';
     let mobHtml = '';
     rows.forEach((s, idx) => {
       const sc = getTrackScore(s);
@@ -490,8 +782,18 @@
       const risksHtml = (s.risk_flags || []).map(r => `<span class="badge badge-warn">⚠ ${r}</span>`).join('');
       const links = getExternalLinks(s);
       const mFlag = s.market === 'TW' ? '🇹🇼' : '🇺🇸';
+      const fm = s.four_masters;
+      const fmConf = fm ? (trackKey === 'swing' ? fm.swing_confidence_pct : fm.core_confidence_pct) : null;
+      const fmPlan = fm ? (trackKey === 'swing' ? fm.swing_plan : fm.core_plan) : null;
+      const fmMini = fm ? `巴${fm.scores.buffett}/李${fm.scores.livermore}/鎮${fm.scores.li_zhenyu}/游${fm.scores.you_tinghao}` : '';
+
+      const fmBtnHtml = fm
+        ? `<button class="fm-btn" type="button" onclick="event.stopPropagation(); openMastersModal('${s.ticker}', '${trackKey}')">🧠 ${fmConf.toFixed(0)}%</button>`
+        : '<span style="color:var(--muted);font-size:0.78rem;">—</span>';
+
       const extBtnsHtml = `
         <div class="ext-links">
+          ${fm ? `<button class="fm-btn" type="button" onclick="event.stopPropagation(); openMastersModal('${s.ticker}', '${trackKey}')">🧠 四專家完整分析 (${fmConf.toFixed(0)}%)</button>` : ''}
           <a class="ext-btn" href="${links.chart}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">📈 TradingView 互動K線 ↗</a>
           <a class="ext-btn" href="${links.secondary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${mFlag} ${links.secondaryLabel} ↗</a>
         </div>
@@ -504,15 +806,16 @@
           <td style="color:var(--muted)">${s.sector}</td>
           <td class="num">${s.technical.close} <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%)</span></td>
           <td class="num"><span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span></td>
+          <td class="num">${fmBtnHtml}${fm ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${fmMini}</div>` : ''}</td>
           <td class="num">${tc.toFixed(1)}</td>
           <td class="num">${s.scores.chips.toFixed(1)}</td>
           <td class="num">${s.scores.fundamental.toFixed(1)}</td>
           <td class="num ${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</td>
           <td class="num">${s.technical.support} / ${s.technical.resistance}</td>
-          <td style="max-width:340px;font-size:0.82rem;color:#cbd5e1;">${briefText}${fullText.length > 76 ? '…' : ''}</td>
+          <td style="max-width:300px;font-size:0.82rem;color:#cbd5e1;">${briefText}${fullText.length > 76 ? '…' : ''}</td>
         </tr>
         <tr class="detail-row" id="${detailId}">
-          <td colspan="11">
+          <td colspan="12">
             <div class="detail-grid">
               <div>
                 <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">四維評分結構</div>
@@ -538,42 +841,86 @@
         </tr>
       `;
 
-      mobHtml += `
-        <div class="m-card" id="${cardId}" onclick="toggleDetail('${cardId}')">
-          <div class="m-card-top">
-            <div>
-              <div class="m-title"><span class="m-rank">${idx + 1}</span><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 ${links.primaryLabel} 即時報價與技術圖">${s.code} ${s.name}<span class="ext-ico">↗</span></a>${s.is_watchlist ? ' ⭐' : ''}</div>
-              <div class="m-sub">${s.sector} ｜ 支撐 ${s.technical.support} / 壓力 ${s.technical.resistance}</div>
+      // 7-column Four Masters table row (Top 10 with four_masters)
+      if (fm && idx < 10) {
+        mTblHtml += `
+          <tr class="main-row" onclick="openMastersModal('${s.ticker}', '${trackKey}')">
+            <td style="white-space:nowrap;"><strong>${idx + 1}.</strong> <a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><strong>${s.code}</strong> ${s.name}<span class="ext-ico">↗</span></a></td>
+            <td class="num">${s.technical.close} <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%)</span></td>
+            <td style="white-space:nowrap;"><span class="score-chip ${scoreClass(fmConf)}">${fmConf.toFixed(1)}%</span><div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">${fmMini}</div></td>
+            <td style="font-size:0.82rem;color:#7dd3fc;">${fmPlan.entry}</td>
+            <td style="font-size:0.82rem;color:#fca5a5;">${fmPlan.stop_loss}</td>
+            <td style="font-size:0.82rem;color:#86efac;">${fmPlan.take_profit}</td>
+            <td style="font-size:0.82rem;color:#e2e8f0;max-width:280px;">${fm.one_liner}</td>
+          </tr>
+        `;
+      }
+
+      // Mobile view switches cleanly between Quant Card and Four Masters Strategy Card!
+      if (currentViewMode === 'masters' && fm && idx < 10) {
+        mobHtml += `
+          <div class="m-card" onclick="openMastersModal('${s.ticker}', '${trackKey}')">
+            <div class="m-card-top">
+              <div>
+                <div class="m-title"><span class="m-rank">${idx + 1}</span><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${s.code} ${s.name}<span class="ext-ico">↗</span></a></div>
+                <div class="m-sub">${fmMini} ｜ ${fm.stage_tag}</div>
+              </div>
+              <div class="m-right">
+                <span class="score-chip ${scoreClass(fmConf)}">${fmConf.toFixed(0)}%</span>
+                <div style="font-size:0.82rem;margin-top:3px;">${s.technical.close} <span class="${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span></div>
+              </div>
             </div>
-            <div class="m-right">
-              <span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span>
-              <div style="font-size:0.82rem;margin-top:3px;">${s.technical.close} <span class="${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span></div>
+            <div style="font-size:0.8rem;margin:8px 0;display:flex;flex-direction:column;gap:4px;background:#0f172a;padding:8px 10px;border-radius:8px;">
+              <div style="color:#7dd3fc;">🎯 <strong>進場：</strong>${fmPlan.entry}</div>
+              <div style="color:#fca5a5;">🛑 <strong>停損：</strong>${fmPlan.stop_loss}</div>
+              <div style="color:#86efac;">🏆 <strong>目標：</strong>${fmPlan.take_profit}</div>
+            </div>
+            <div style="font-size:0.81rem;color:#e2e8f0;">💬 ${fm.one_liner}</div>
+          </div>
+        `;
+      } else if (currentViewMode === 'quant') {
+        mobHtml += `
+          <div class="m-card" id="${cardId}" onclick="toggleDetail('${cardId}')">
+            <div class="m-card-top">
+              <div>
+                <div class="m-title"><span class="m-rank">${idx + 1}</span><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 ${links.primaryLabel} 即時報價與技術圖">${s.code} ${s.name}<span class="ext-ico">↗</span></a>${s.is_watchlist ? ' ⭐' : ''}</div>
+                <div class="m-sub">${s.sector} ｜ 支撐 ${s.technical.support} / 壓力 ${s.technical.resistance}</div>
+              </div>
+              <div class="m-right">
+                <span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span>
+                <div style="font-size:0.82rem;margin-top:3px;">${s.technical.close} <span class="${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span></div>
+              </div>
+            </div>
+            <div class="m-metrics">
+              <div><span>技術</span><strong>${tc.toFixed(0)}</strong></div>
+              <div><span>籌碼</span><strong>${s.scores.chips.toFixed(0)}</strong></div>
+              <div><span>基本</span><strong>${s.scores.fundamental.toFixed(0)}</strong></div>
+              <div><span>宏觀</span><strong class="${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</strong></div>
+            </div>
+            ${fm ? `<div style="margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <button class="fm-btn" type="button" onclick="event.stopPropagation(); openMastersModal('${s.ticker}', '${trackKey}')">🧠 四專家 ${fmConf.toFixed(0)}%（${fmMini}）</button>
+              <span style="font-size:0.74rem;color:var(--muted);">點開看進場/停損</span>
+            </div>` : ''}
+            <div class="m-brief">${briefText}${fullText.length > 76 ? '…（點卡片展開）' : ''}</div>
+            <div class="m-expand">
+              <div class="bar-row"><div class="bar-label"><span>技術面</span><span>${tc}</span></div><div class="bar-track"><div class="bar-fill" style="width:${tc}%"></div></div></div>
+              <div class="bar-row"><div class="bar-label"><span>籌碼面</span><span>${s.scores.chips}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.chips}%"></div></div></div>
+              <div class="bar-row"><div class="bar-label"><span>基本面</span><span>${s.scores.fundamental}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.fundamental}%"></div></div></div>
+              <div style="margin:8px 0 4px;color:#cbd5e1;"><strong>技術細節：</strong>MA20 ${s.technical.ma20} ｜ RSI ${s.technical.rsi14} ｜ 量比 ${s.technical.rvol}x ｜ 2ATR停損 ${s.technical.stop_ref}</div>
+              <div style="margin-bottom:4px;color:#cbd5e1;"><strong>籌碼：</strong>${formatChipsDetail(s)}</div>
+              <div style="margin-bottom:6px;color:#cbd5e1;"><strong>基本：</strong>${formatFundDetail(s)}</div>
+              <div style="margin-bottom:6px;color:#f1f5f9;"><strong>完整解讀：</strong>${fullText}</div>
+              <div>${risksHtml}</div>
+              ${extBtnsHtml}
             </div>
           </div>
-          <div class="m-metrics">
-            <div><span>技術</span><strong>${tc.toFixed(0)}</strong></div>
-            <div><span>籌碼</span><strong>${s.scores.chips.toFixed(0)}</strong></div>
-            <div><span>基本</span><strong>${s.scores.fundamental.toFixed(0)}</strong></div>
-            <div><span>宏觀</span><strong class="${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</strong></div>
-          </div>
-          <div class="m-brief">${briefText}${fullText.length > 76 ? '…（點卡片展開）' : ''}</div>
-          <div class="m-expand">
-            <div class="bar-row"><div class="bar-label"><span>技術面</span><span>${tc}</span></div><div class="bar-track"><div class="bar-fill" style="width:${tc}%"></div></div></div>
-            <div class="bar-row"><div class="bar-label"><span>籌碼面</span><span>${s.scores.chips}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.chips}%"></div></div></div>
-            <div class="bar-row"><div class="bar-label"><span>基本面</span><span>${s.scores.fundamental}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.fundamental}%"></div></div></div>
-            <div style="margin:8px 0 4px;color:#cbd5e1;"><strong>技術細節：</strong>MA20 ${s.technical.ma20} ｜ RSI ${s.technical.rsi14} ｜ 量比 ${s.technical.rvol}x ｜ 2ATR停損 ${s.technical.stop_ref}</div>
-            <div style="margin-bottom:4px;color:#cbd5e1;"><strong>籌碼：</strong>${formatChipsDetail(s)}</div>
-            <div style="margin-bottom:6px;color:#cbd5e1;"><strong>基本：</strong>${formatFundDetail(s)}</div>
-            <div style="margin-bottom:6px;color:#f1f5f9;"><strong>完整解讀：</strong>${fullText}</div>
-            <div>${risksHtml}</div>
-            ${extBtnsHtml}
-          </div>
-        </div>
-      `;
+        `;
+      }
     });
 
     tbody.innerHTML = tblHtml;
-    mobileList.innerHTML = mobHtml;
+    mTbody.innerHTML = mTblHtml || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">此分頁暫無四專家策略資料</td></tr>';
+    mobileList.innerHTML = mobHtml || '<div class="card" style="text-align:center;color:var(--muted);">查無符合條件之標的</div>';
   }
 
   // Load historical dates dropdown when hosted as web site
