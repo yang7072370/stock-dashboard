@@ -246,8 +246,69 @@ def run_pipeline(
     wl_order = {w.ticker: i for i, w in enumerate(wl_info["watch"])}
     watchlist_results.sort(key=lambda x: wl_order.get(x["ticker"], 999))
 
+    # Collect primary selected stocks (Watchlist + Top 12 per track)
+    selected_tickers: dict[str, dict[str, Any]] = {}
+    for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
+        for item in bucket:
+            selected_tickers.setdefault(item["ticker"], item)
+
+    # Identify per-theme TW & US recommended stocks BEFORE Four Masters & 10-day backcompute
+    # so even "extra attention" picks not in Top 12 get full 4-dimension + 4-master trend charts
+    eval_by_ticker: dict[str, dict[str, Any]] = {s["ticker"]: s for s in (tw_evaluated + us_evaluated)}
+    theme_recommendations = build_theme_stock_recommendations(
+        macro_ctx=macro_ctx,
+        sector_mapping=sector_mapping,
+        tw_evaluated=tw_evaluated,
+        us_evaluated=us_evaluated,
+        selected_tickers=set(selected_tickers.keys()),
+        top_k_per_market=3,
+    )
+
+    theme_extra_stocks: dict[str, dict[str, Any]] = {}
+    for rec_info in theme_recommendations.values():
+        for mk in ("tw", "us"):
+            for p in rec_info.get(mk) or []:
+                t = p["ticker"]
+                if t not in selected_tickers and t in eval_by_ticker:
+                    theme_extra_stocks[t] = eval_by_ticker[t]
+
+    # Enrich any US extra-attention theme picks that were outside Stage 2 deep fundamental fetch
+    if "US" in markets and theme_extra_stocks:
+        extra_us = [t for t, s in theme_extra_stocks.items() if s.get("market") == "US"]
+        if extra_us:
+            cached_extra_f = db.get_fundamentals(extra_us)
+            missing_us = [t for t in extra_us if not cached_extra_f.get(t)]
+            if missing_us:
+                fresh_extra_f = fetch_us_fundamentals_batch(
+                    db=db,
+                    tickers=missing_us,
+                    ttl_days=settings["cache"]["fundamental_ttl_days"],
+                    max_workers=4,
+                )
+                us_bench_ref = db.load_prices("SPY")
+                for t in missing_us:
+                    f_new = fresh_extra_f.get(t)
+                    if not f_new:
+                        continue
+                    orig = theme_extra_stocks[t]
+                    re_ev = evaluate_stock(
+                        stock_meta=orig,
+                        price_df=db.load_prices(t),
+                        benchmark_df=us_bench_ref,
+                        fund=f_new,
+                        tw_chips_df=None,
+                        macro_ctx=macro_ctx,
+                        sector_mapping=sector_mapping,
+                        scoring_cfg=settings["scoring"],
+                        is_watchlist=orig.get("is_watchlist", False),
+                        watchlist_note=orig.get("watchlist_note", ""),
+                    )
+                    if re_ev:
+                        theme_extra_stocks[t] = re_ev
+                        eval_by_ticker[t] = re_ev
+
     # Fetch live macro anchors (10Y Yield, DXY, TW Business Cycle Light, US ISM PMI)
-    # and run Four Investment Masters evaluation across Watchlist + Top 10 of every track
+    # and run Four Investment Masters evaluation across Watchlist + Top 12 + Theme Extra Picks
     macro_indicators = fetch_macro_indicators(ROOT_DIR / "config" / "macro_indicators.yaml")
     fm_weights = settings.get("scoring", {}).get("four_masters")
     fm_cache: dict[str, dict[str, Any]] = {}
@@ -258,18 +319,40 @@ def run_pipeline(
                 fm_cache[t] = evaluate_four_masters(item, macro_indicators, weights_cfg=fm_weights)
             item["four_masters"] = fm_cache[t]
 
-    # Backcompute recent 10 trading days of scores for all selected/watchlist stocks so brand-new entrants have trend lines
+    for t, item in theme_extra_stocks.items():
+        if t not in fm_cache:
+            fm_cache[t] = evaluate_four_masters(item, macro_indicators, weights_cfg=fm_weights)
+        item["four_masters"] = fm_cache[t]
+
+    # Sync enriched scores & compact four_masters onto every theme recommendation pick
+    for rec_info in theme_recommendations.values():
+        for mk in ("tw", "us"):
+            for p in rec_info.get(mk) or []:
+                t = p["ticker"]
+                src_item = selected_tickers.get(t) or theme_extra_stocks.get(t) or eval_by_ticker.get(t)
+                if src_item:
+                    p["swing_score"] = round(float(src_item.get("swing_score") or p.get("swing_score") or 0.0), 1)
+                    p["core_score"] = round(float(src_item.get("core_score") or p.get("core_score") or 0.0), 1)
+                    p["scores"] = dict(src_item.get("scores") or {})
+                    fm = fm_cache.get(t) or src_item.get("four_masters")
+                    if fm and fm.get("scores"):
+                        p["four_masters"] = {
+                            "scores": fm["scores"],
+                            "swing_confidence_pct": fm.get("swing_confidence_pct"),
+                            "core_confidence_pct": fm.get("core_confidence_pct"),
+                            "stage_tag": fm.get("stage_tag", ""),
+                            "allocation_hint": fm.get("allocation_hint", ""),
+                        }
+
+    # Backcompute recent 10 trading days of scores for selected + theme extra stocks
     backcomputed_map: dict[str, dict[str, Any]] = {}
-    selected_tickers: dict[str, dict[str, Any]] = {}
-    for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
-        for item in bucket:
-            selected_tickers.setdefault(item["ticker"], item)
+    all_history_targets: dict[str, dict[str, Any]] = {**selected_tickers, **theme_extra_stocks}
 
     tw_bench_bc = db.load_prices("^TWII") if "TW" in markets else None
     us_bench_bc = db.load_prices("SPY") if "US" in markets else None
-    all_sel_funds = db.get_fundamentals(list(selected_tickers.keys()))
+    all_sel_funds = db.get_fundamentals(list(all_history_targets.keys()))
 
-    for t, item in selected_tickers.items():
+    for t, item in all_history_targets.items():
         pdf = db.load_prices(t)
         is_tw = item["market"] == "TW"
         cdf = db.load_tw_chips(item["code"], limit_days=20) if is_tw else None
@@ -294,7 +377,7 @@ def run_pipeline(
                 "records": recs,
             }
 
-    # Fetch company-specific news, outlook & material announcement links for all selected stocks
+    # Fetch company-specific news, outlook & material announcement links for primary selected stocks
     company_news_map = fetch_stock_news_batch(list(selected_tickers.values()), max_workers=10, max_items=3)
     for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
         for item in bucket:
@@ -305,16 +388,12 @@ def run_pipeline(
         (report_dir / "backcomputed_history.json").write_text(
             json.dumps(backcomputed_map, ensure_ascii=False), encoding="utf-8"
         )
-        logger.info("Backcomputed 10-day prior trend history for %d selected stocks", len(backcomputed_map))
-
-    theme_recommendations = build_theme_stock_recommendations(
-        macro_ctx=macro_ctx,
-        sector_mapping=sector_mapping,
-        tw_evaluated=tw_evaluated,
-        us_evaluated=us_evaluated,
-        selected_tickers=set(selected_tickers.keys()),
-        top_k_per_market=3,
-    )
+        logger.info(
+            "Backcomputed 10-day prior trend history for %d stocks (%d primary + %d theme extra)",
+            len(backcomputed_map),
+            len(selected_tickers),
+            len(theme_extra_stocks),
+        )
 
     report_data = {
         "run_date": date_str,
