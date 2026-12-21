@@ -114,8 +114,86 @@ def build_stock_references(
     return refs[:4]
 
 
+THEME_NEWS_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "semiconductors_ai_leaders": ("tsmc", "nvidia", "nvda", "amd", "broadcom", "semiconductor", "chip", "wafer", "ai ", "台積電", "半導體", "晶片", "輝達"),
+    "memory_hbm": ("memory", "hbm", "dram", "nand", "micron", "sk hynix", "記憶體", "美光"),
+    "ai_software_cloud": ("software", "cloud", "openai", "anthropic", "microsoft", "google", "oracle", "saas", "agent", "軟體", "雲端"),
+    "cybersecurity": ("cyber", "cve", "hack", "ransomware", "vulnerability", "cisa", "security", "breach", "malware", "資安", "漏洞", "駭客"),
+    "defense_aerospace": ("defense", "military", "war", "missile", "nato", "taiwan strait", "arms", "pentagon", "軍工", "國防", "軍售", "戰事", "台海"),
+    "energy_oil_shipping": ("oil", "crude", "energy", "opec", "hormuz", "shipping", "tanker", "lng", "gas", "油價", "能源", "航運", "海峽"),
+    "edge_ai_robotics": ("robot", "robotics", "edge ai", "automation", "humanoid", "industrial", "機器人", "邊緣", "自動化"),
+    "low_earth_orbit_satellite": ("satellite", "starlink", "space", "orbit", "spacex", "衛星", "太空"),
+    "financials_rate_beneficiary": ("bank", "fed", "rate", "yield", "treasury", "jpmorgan", "financial", "央行", "升息", "金融", "利率"),
+    "pcb_optical_high_beta": ("pcb", "optical", "photonics", "cpo", "fiber", "光通訊", "載板"),
+    "high_leverage_ai_infra": ("data center", "capex", "power", "nuclear", "utility", "server", "cooling", "financing", "debt", "資料中心", "資本支出", "伺服器", "重電", "電力"),
+    "rate_sensitive_domestic": ("housing", "homebuilder", "real estate", "mortgage", "property", "retail", "房市", "營建", "房貸", "內需", "信用管制"),
+    "healthcare_defensive": ("pharma", "biotech", "fda", "drug", "healthcare", "medical", "生技", "醫療", "製藥"),
+    "ev_autonomous_mobility": ("tesla", "ev ", "electric vehicle", "autonomous", "robotaxi", "auto", "電動車", "自駕", "特斯拉"),
+}
+
+
+def _match_theme_sources(
+    th: dict[str, Any], news_refs: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    """Pair a briefing theme adjustment with up to 3 best-matching real news links."""
+    theme_key = str(th.get("theme") or "").strip()
+    label = str(th.get("label") or theme_key).strip()
+    reason = str(th.get("reason") or "").strip()
+
+    kws = list(THEME_NEWS_KEYWORDS.get(theme_key, ()))
+    # Also harvest distinctive tokens from label/reason (English words >= 3 chars or 2+ char Chinese terms)
+    extra_tokens: list[str] = []
+    for raw in (label, reason):
+        for tok in raw.replace("、", " ").replace("／", " ").replace("/", " ").replace("，", " ").replace("（", " ").replace("）", " ").split():
+            tok_clean = tok.strip(".,:;!?()[]\"'")
+            if len(tok_clean) >= 3 and tok_clean.isascii():
+                extra_tokens.append(tok_clean.lower())
+
+    scored: list[tuple[int, dict[str, str]]] = []
+    seen_urls: set[str] = set()
+    for art in news_refs:
+        u = art.get("url", "")
+        t = art.get("title", "")
+        if not u or not t or u in seen_urls:
+            continue
+        tl = f" {t.lower()} "
+        pts = sum(2 for k in kws if k in tl)
+        pts += sum(3 for tok in extra_tokens if tok in tl)
+        if pts > 0:
+            seen_urls.add(u)
+            scored.append(
+                (
+                    pts,
+                    {
+                        "source": art.get("source", "新聞來源"),
+                        "title": t,
+                        "url": u,
+                    },
+                )
+            )
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    matched = [item for _, item in scored[:3]]
+
+    if not matched:
+        q_text = f"{label} {reason[:24]}".strip() or theme_key
+        is_zh = any("\u4e00" <= ch <= "\u9fff" for ch in q_text)
+        if is_zh:
+            fb_url = f"https://news.google.com/search?q={quote_plus(q_text)}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+        else:
+            fb_url = f"https://news.google.com/search?q={quote_plus(q_text)}&hl=en-US&gl=US&ceid=US:en"
+        matched.append(
+            {
+                "source": "追蹤新聞",
+                "title": f"搜尋「{label}」最新相關新聞報導",
+                "url": fb_url,
+            }
+        )
+    return matched
+
+
 def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
-    """Build clickable source references for Executive Overview, Macro Regime, and Upcoming Events cards."""
+    """Build clickable source references for Executive Overview, Macro Regime, Themes, and Upcoming Events cards."""
     macro = report_data.get("macro") or {}
     news_refs: list[dict[str, str]] = [
         n for n in (macro.get("news_references") or []) if n.get("url") and n.get("title")
@@ -156,6 +234,23 @@ def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
         if art["url"] not in seen_reg:
             seen_reg.add(art["url"])
             regime_refs.append(art)
+
+    # Pair each theme adjustment with its detail reason + matched source links for clickable popup modal
+    theme_items: list[dict[str, Any]] = []
+    for th in macro.get("theme_adjustments") or []:
+        if not isinstance(th, dict):
+            continue
+        delta = th.get("score_delta", 0)
+        theme_items.append(
+            {
+                "theme": str(th.get("theme") or ""),
+                "label": str(th.get("label") or th.get("theme") or ""),
+                "direction": str(th.get("direction") or ("tailwind" if delta > 0 else "headwind")),
+                "score_delta": delta,
+                "reason": str(th.get("reason") or ""),
+                "sources": _match_theme_sources(th, news_refs),
+            }
+        )
 
     # Pair each upcoming event with its best matching real news URL or targeted Google News lookup URL
     event_items: list[dict[str, str]] = []
@@ -212,6 +307,7 @@ def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
     return {
         "executive_refs": executive_refs[:4],
         "regime_refs": regime_refs[:4],
+        "theme_items": theme_items,
         "event_items": event_items,
     }
 
