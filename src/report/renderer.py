@@ -235,20 +235,60 @@ def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
             seen_reg.add(art["url"])
             regime_refs.append(art)
 
-    # Pair each theme adjustment with its detail reason + matched source links for clickable popup modal
+    # Pair each theme adjustment with its detail reason + matched source links + TW/US stock picks
+    theme_recs_map = report_data.get("theme_recommendations") or {}
+    if not theme_recs_map and (macro.get("theme_adjustments") or []):
+        # Fallback: compute from stocks already present in report_data (e.g. standalone re-renders/tests)
+        from src.analysis.macro_schema import build_theme_stock_recommendations, load_sector_mapping
+
+        cfg_path = Path(__file__).resolve().parent.parent.parent / "config" / "sector_mapping.yaml"
+        s_map = load_sector_mapping(cfg_path)
+        tw_pool: list[dict[str, Any]] = []
+        us_pool: list[dict[str, Any]] = []
+        sel_set: set[str] = set()
+        for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
+            for st in report_data.get(bucket) or []:
+                if not isinstance(st, dict) or not st.get("ticker"):
+                    continue
+                sel_set.add(st["ticker"])
+                if str(st.get("market", "")).upper() == "TW":
+                    tw_pool.append(st)
+                else:
+                    us_pool.append(st)
+        theme_recs_map = build_theme_stock_recommendations(
+            macro_ctx=macro,
+            sector_mapping=s_map,
+            tw_evaluated=tw_pool,
+            us_evaluated=us_pool,
+            selected_tickers=sel_set,
+            top_k_per_market=3,
+        )
+
+    def _enrich_picks(picks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for p in picks or []:
+            links = build_external_links(p)
+            out.append({**p, "url": links["primary"], "chart_url": links["chart"]})
+        return out
+
     theme_items: list[dict[str, Any]] = []
     for th in macro.get("theme_adjustments") or []:
         if not isinstance(th, dict):
             continue
+        th_key = str(th.get("theme") or "")
         delta = th.get("score_delta", 0)
+        rec_info = theme_recs_map.get(th_key) or {}
         theme_items.append(
             {
-                "theme": str(th.get("theme") or ""),
-                "label": str(th.get("label") or th.get("theme") or ""),
+                "theme": th_key,
+                "label": str(th.get("label") or th_key),
                 "direction": str(th.get("direction") or ("tailwind" if delta > 0 else "headwind")),
                 "score_delta": delta,
                 "reason": str(th.get("reason") or ""),
                 "sources": _match_theme_sources(th, news_refs),
+                "tw_picks": _enrich_picks(rec_info.get("tw") or []),
+                "us_picks": _enrich_picks(rec_info.get("us") or []),
+                "pick_note": str(rec_info.get("stance_note") or ""),
             }
         )
 
