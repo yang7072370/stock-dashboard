@@ -55,15 +55,20 @@ def collect_available_dates(reports_root: Path) -> list[str]:
 
 
 def _extract_report_data_from_html(html_path: Path) -> dict[str, Any] | None:
-    """Backfill embedded REPORT_DATA JSON from an archived dashboard HTML file."""
+    """Backfill embedded REPORT_DATA JSON from an archived dashboard HTML file using JSON raw_decode."""
     if not html_path.exists():
         return None
     try:
         text = html_path.read_text(encoding="utf-8", errors="ignore")
-        m = _REPORT_DATA_RE.search(text)
-        if not m:
+        marker = "const REPORT_DATA ="
+        pos = text.find(marker)
+        if pos == -1:
             return None
-        return json.loads(m.group(1))
+        start = text.find("{", pos + len(marker))
+        if start == -1:
+            return None
+        obj, _ = json.JSONDecoder().raw_decode(text, start)
+        return obj if isinstance(obj, dict) else None
     except Exception:
         return None
 
