@@ -1370,7 +1370,7 @@
     const candidates = ['./dates.json', '../dates.json'];
     for (const url of candidates) {
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
         if (!resp.ok) continue;
         const payload = await resp.json();
         const dates = payload.dates || [];
@@ -1392,7 +1392,7 @@
     if (location.protocol === 'file:') return;
     for (const url of ['./score_history.json', '../score_history.json']) {
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
         if (!resp.ok) continue;
         SCORE_HISTORY = await resp.json();
         return;
