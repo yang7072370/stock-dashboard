@@ -249,14 +249,8 @@ def run_pipeline(
     macro_indicators = fetch_macro_indicators(ROOT_DIR / "config" / "macro_indicators.yaml")
     fm_weights = settings.get("scoring", {}).get("four_masters")
     fm_cache: dict[str, dict[str, Any]] = {}
-    for bucket, limit in (
-        (watchlist_results, len(watchlist_results)),
-        (tw_swing, 10),
-        (tw_core, 10),
-        (us_swing, 10),
-        (us_core, 10),
-    ):
-        for item in bucket[:limit]:
+    for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
+        for item in bucket:
             t = item["ticker"]
             if t not in fm_cache:
                 fm_cache[t] = evaluate_four_masters(item, macro_indicators, weights_cfg=fm_weights)
@@ -311,8 +305,8 @@ def main() -> None:
             data["macro_indicators"] = fetch_macro_indicators(ROOT_DIR / "config" / "macro_indicators.yaml")
         fm_weights = settings.get("scoring", {}).get("four_masters")
         fm_cache: dict[str, dict[str, Any]] = {}
-        for bname, lim in (("watchlist", 50), ("tw_swing", 10), ("tw_core", 10), ("us_swing", 10), ("us_core", 10)):
-            for item in (data.get(bname) or [])[:lim]:
+        for bname in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
+            for item in data.get(bname) or []:
                 t = item["ticker"]
                 if not item.get("four_masters"):
                     if t not in fm_cache:
