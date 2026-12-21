@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -53,73 +53,167 @@ def build_external_links(stock: dict[str, Any]) -> dict[str, str]:
 def build_stock_references(
     stock: dict[str, Any], news_references: list[dict[str, str]] | None = None
 ) -> list[dict[str, str]]:
-    """Build curated external reference links (verifiable data sources + matched RSS news articles)."""
-    links = stock.get("external_links") or build_external_links(stock)
+    """Build company-specific catalyst, outlook & material announcement links (no generic Yahoo metric tabs)."""
+    existing = stock.get("reference_links") or []
+    # Preserve real per-stock news/announcement references already fetched by stock_news.py
+    refs: list[dict[str, str]] = [
+        r for r in existing
+        if r.get("url") and r.get("category") not in ("籌碼依據", "財報營收", "機構籌碼", "財報品質", "個股新聞")
+    ]
+    seen_urls = {r["url"] for r in refs}
+
     market = str(stock.get("market") or "US").upper()
     code = str(stock.get("code") or "").strip()
     name = str(stock.get("name") or "").strip()
-    sector = str(stock.get("sector") or "").strip()
-    sub = str(stock.get("sub_industry") or "").strip()
-    themes = (stock.get("macro") or {}).get("themes_swing") or []
 
-    refs: list[dict[str, str]] = []
-    if market == "TW":
-        refs.append({"category": "籌碼依據", "label": f"Yahoo 奇摩｜{code} 三大法人買賣超", "url": links["chips_ref"], "source": "Yahoo股市"})
-        refs.append({"category": "財報營收", "label": f"Yahoo 奇摩｜{code} 月營收與獲利", "url": links["fundamentals_ref"], "source": "Yahoo股市"})
-        refs.append({"category": "個股新聞", "label": f"Yahoo 奇摩｜{code} {name} 即時新聞", "url": links["news"], "source": "Yahoo股市"})
-    else:
-        refs.append({"category": "機構籌碼", "label": f"Yahoo Finance｜{code} 機構持股與內部人", "url": links["chips_ref"], "source": "Yahoo Finance"})
-        refs.append({"category": "財報品質", "label": f"Yahoo Finance｜{code} 損益表與自由現金流", "url": links["fundamentals_ref"], "source": "Yahoo Finance"})
-        refs.append({"category": "個股新聞", "label": f"Yahoo Finance｜{code} 最新外媒新聞", "url": links["news"], "source": "Yahoo Finance"})
-
-    # Match up to 2 real RSS news articles directly tied to this stock or its active macro theme
-    if news_references:
-        name_tokens = [tok for tok in (code, name.split()[0] if name else "") if len(tok) >= 2]
-        theme_keywords: list[str] = []
-        theme_str = " ".join(themes) + " " + sector + " " + sub
-        kw_map = {
-            "資安": ["cyber", "cve", "security", "hack", "資安", "漏洞"],
-            "軍工": ["defense", "aerospace", "military", "nato", "軍工", "軍售", "國防"],
-            "航太": ["defense", "aerospace", "boeing", "lockheed", "航太"],
-            "半導體": ["semiconductor", "chip", "tsmc", "nvidia", "ai ", "半導體", "台積電", "晶片"],
-            "記憶體": ["memory", "micron", "hbm", "dram", "記憶體"],
-            "能源": ["oil", "energy", "opec", "hormuz", "shipping", "能源", "油價", "航運"],
-            "航運": ["shipping", "airline", "freight", "航運", "航空"],
-            "軟體": ["ai ", "cloud", "software", "anthropic", "openai", "軟體", "雲端"],
-            "金融": ["fed", "rate", "bank", "treasury", "央行", "升息", "金融"],
-            "衛星": ["satellite", "space", "starlink", "衛星"],
-            "機器人": ["robot", "edge ai", "automation", "機器人"],
-        }
-        for k, kws in kw_map.items():
-            if k in theme_str:
-                theme_keywords.extend(kws)
-
-        direct_hits: list[dict[str, str]] = []
-        theme_hits: list[dict[str, str]] = []
-        seen_urls: set[str] = set()
+    # Supplement with any direct-company news hits from today's macro RSS pool
+    if news_references and len(refs) < 4:
+        clean_name = name.replace("-KY", "").replace("*", "").strip()
+        tokens = [tok for tok in (code, clean_name.split()[0] if clean_name else "") if len(tok) >= 3 or (market == "TW" and tok.isdigit())]
         for art in news_references:
             u = art.get("url", "")
             t = art.get("title", "")
             if not u or not t or u in seen_urls:
                 continue
             tl = t.lower()
-            if any(tok.lower() in tl for tok in name_tokens if len(tok) >= 3 or (market == "TW" and tok.isdigit())):
+            if any(tok.lower() in tl for tok in tokens):
                 seen_urls.add(u)
-                direct_hits.append(art)
-            elif theme_keywords and any(kw in tl for kw in theme_keywords):
-                seen_urls.add(u)
-                theme_hits.append(art)
+                refs.insert(
+                    0,
+                    {
+                        "category": "📰 焦點新聞",
+                        "label": f"{art.get('source', 'News')}｜{t[:70]}" + ("…" if len(t) > 70 else ""),
+                        "url": u,
+                        "source": art.get("source", "News"),
+                    },
+                )
+                if len(refs) >= 4:
+                    break
 
-        for art in (direct_hits + theme_hits)[:2]:
+    # Ensure at least one official announcement / disclosure lookup link exists
+    if not any("重訊" in str(r.get("category", "")) for r in refs):
+        if market == "TW":
+            clean_name = name.replace("-KY", "").replace("*", "").strip()
             refs.append(
                 {
-                    "category": "相關新聞" if art in direct_hits else "主題新聞",
-                    "label": art["title"][:78] + ("…" if len(art["title"]) > 78 else ""),
-                    "url": art["url"],
-                    "source": art.get("source", "News"),
+                    "category": "🏛️ 官方重訊",
+                    "label": f"公開資訊觀測站 (MOPS)／{code} {clean_name} 重大訊息查詢",
+                    "url": f"https://news.google.com/search?q={quote_plus(f'{code} {clean_name} 重訊 OR 重大訊息 OR 法說')}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+                    "source": "重訊專查",
                 }
             )
-    return refs
+        else:
+            refs.append(
+                {
+                    "category": "🏛️ SEC重訊",
+                    "label": f"SEC EDGAR 官方申報 ({code} 8-K 重大訊息 / 10-Q 財報)",
+                    "url": f"https://www.sec.gov/edgar/search/#/q={quote_plus(code)}&forms=8-K,10-Q,10-K",
+                    "source": "SEC EDGAR",
+                }
+            )
+    return refs[:4]
+
+
+def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
+    """Build clickable source references for Executive Overview, Macro Regime, and Upcoming Events cards."""
+    macro = report_data.get("macro") or {}
+    news_refs: list[dict[str, str]] = [
+        n for n in (macro.get("news_references") or []) if n.get("url") and n.get("title")
+    ]
+
+    # Pick balanced top sources across the 3 pillars for Executive Overview
+    by_pillar: dict[str, list[dict[str, str]]] = {}
+    for art in news_refs:
+        p = art.get("pillar") or "其他"
+        by_pillar.setdefault(p, []).append(art)
+
+    executive_refs: list[dict[str, str]] = []
+    seen_exec: set[str] = set()
+    for p_key in ("【國際地緣與美股】", "【台灣政經與台股】", "【前瞻科技與資安】"):
+        for art in (by_pillar.get(p_key) or [])[:2]:
+            if art["url"] not in seen_exec:
+                seen_exec.add(art["url"])
+                executive_refs.append(art)
+                if len(executive_refs) >= 5:
+                    break
+    if not executive_refs:
+        executive_refs = news_refs[:4]
+
+    # Pick macro/geopolitical/central-bank focused articles for Macro Regime card
+    macro_kws = ("fed", "rate", "inflation", "cpi", "ppi", "oil", "war", "tariff", "treasury", "central bank", "央行", "升息", "地緣", "美股", "台股", "外資", "關稅")
+    regime_refs: list[dict[str, str]] = []
+    seen_reg: set[str] = set()
+    for art in news_refs:
+        tl = art["title"].lower()
+        if any(k in tl for k in macro_kws) and art["url"] not in seen_reg:
+            seen_reg.add(art["url"])
+            regime_refs.append(art)
+            if len(regime_refs) >= 4:
+                break
+    for art in news_refs:
+        if len(regime_refs) >= 4:
+            break
+        if art["url"] not in seen_reg:
+            seen_reg.add(art["url"])
+            regime_refs.append(art)
+
+    # Pair each upcoming event with its best matching real news URL or targeted Google News lookup URL
+    event_items: list[dict[str, str]] = []
+    event_kw_hints = {
+        "ppi": ("ppi", "producer price", "inflation"),
+        "cpi": ("cpi", "consumer price", "inflation"),
+        "fed": ("fed", "fomc", "powell", "rate"),
+        "聯準會": ("fed", "fomc", "powell", "rate"),
+        "央行": ("央行", "central bank", "ecb", "boj", "boe", "rate"),
+        "財報": ("earnings", "results", "quarter", "財報"),
+        "g20": ("g20", "trump", "xi", "summit"),
+        "美光": ("micron", "mu ", "memory"),
+        "甲骨文": ("oracle", "orcl"),
+        "四巫日": ("quadruple witching", "options", "wall street"),
+    }
+    for raw_ev in macro.get("upcoming_events") or []:
+        if isinstance(raw_ev, dict):
+            ev_text = str(raw_ev.get("text") or raw_ev.get("title") or "").strip()
+            ev_url = str(raw_ev.get("url") or "").strip()
+            ev_src = str(raw_ev.get("source") or "來源").strip()
+        else:
+            ev_text = str(raw_ev).strip()
+            ev_url = ""
+            ev_src = ""
+        if not ev_text:
+            continue
+
+        if not ev_url:
+            ev_low = ev_text.lower()
+            matched_art = None
+            for trigger, kws in event_kw_hints.items():
+                if trigger in ev_low:
+                    matched_art = next(
+                        (a for a in news_refs if any(k in a["title"].lower() for k in kws)),
+                        None,
+                    )
+                    if matched_art:
+                        break
+            if matched_art:
+                ev_url = matched_art["url"]
+                ev_src = matched_art.get("source", "新聞來源")
+            else:
+                # Targeted live event verification link
+                clean_q = ev_text.split("（")[0].split("(")[0].strip()[:48]
+                is_zh = any("\u4e00" <= ch <= "\u9fff" for ch in clean_q)
+                if is_zh:
+                    ev_url = f"https://news.google.com/search?q={quote_plus(clean_q)}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+                else:
+                    ev_url = f"https://news.google.com/search?q={quote_plus(clean_q)}&hl=en-US&gl=US&ceid=US:en"
+                ev_src = "追蹤新聞"
+
+        event_items.append({"text": ev_text, "url": ev_url, "source": ev_src or "來源"})
+
+    return {
+        "executive_refs": executive_refs[:4],
+        "regime_refs": regime_refs[:4],
+        "event_items": event_items,
+    }
 
 
 def apply_commentary(
@@ -156,12 +250,15 @@ def render_all_reports(
     output_dir.mkdir(parents=True, exist_ok=True)
     data = apply_commentary(report_data, commentary_path)
 
-    # Enrich all stock entries with verified external chart/quote links & selection references
+    # Enrich all stock entries with verified external chart/quote links & company news/announcement references
     news_refs = (data.get("macro") or {}).get("news_references") or []
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
         for item in data.get(bucket, []) or []:
             item["external_links"] = build_external_links(item)
             item["reference_links"] = build_stock_references(item, news_refs)
+
+    # Enrich top cards (Executive Overview, Macro Regime, Upcoming Events) with clickable source links
+    data["macro_card_links"] = build_macro_card_links(data)
 
     # Persist updated JSON
     json_path = output_dir / "selection_data.json"
