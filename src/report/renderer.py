@@ -32,6 +32,9 @@ def build_external_links(stock: dict[str, Any]) -> dict[str, str]:
             "chart": f"https://tw.tradingview.com/chart/?symbol={tv_ex}:{quote(code)}",
             "secondary": f"https://tw.stock.yahoo.com/quote/{quote(yh_ticker)}/technical-analysis",
             "secondary_label": "Yahoo 奇摩技術分析",
+            "news": f"https://tw.stock.yahoo.com/quote/{quote(yh_ticker)}/news",
+            "chips_ref": f"https://tw.stock.yahoo.com/quote/{quote(yh_ticker)}/institutional-trading",
+            "fundamentals_ref": f"https://tw.stock.yahoo.com/quote/{quote(yh_ticker)}/revenue",
         }
 
     tv_sym = code.replace("-", ".")
@@ -41,7 +44,82 @@ def build_external_links(stock: dict[str, Any]) -> dict[str, str]:
         "chart": f"https://tw.tradingview.com/chart/?symbol={quote(tv_sym)}",
         "secondary": f"https://finance.yahoo.com/quote/{quote(ticker)}/",
         "secondary_label": "Yahoo Finance 24H報價",
+        "news": f"https://finance.yahoo.com/quote/{quote(ticker)}/news/",
+        "chips_ref": f"https://finance.yahoo.com/quote/{quote(ticker)}/holders/",
+        "fundamentals_ref": f"https://finance.yahoo.com/quote/{quote(ticker)}/financials/",
     }
+
+
+def build_stock_references(
+    stock: dict[str, Any], news_references: list[dict[str, str]] | None = None
+) -> list[dict[str, str]]:
+    """Build curated external reference links (verifiable data sources + matched RSS news articles)."""
+    links = stock.get("external_links") or build_external_links(stock)
+    market = str(stock.get("market") or "US").upper()
+    code = str(stock.get("code") or "").strip()
+    name = str(stock.get("name") or "").strip()
+    sector = str(stock.get("sector") or "").strip()
+    sub = str(stock.get("sub_industry") or "").strip()
+    themes = (stock.get("macro") or {}).get("themes_swing") or []
+
+    refs: list[dict[str, str]] = []
+    if market == "TW":
+        refs.append({"category": "籌碼依據", "label": f"Yahoo 奇摩｜{code} 三大法人買賣超", "url": links["chips_ref"], "source": "Yahoo股市"})
+        refs.append({"category": "財報營收", "label": f"Yahoo 奇摩｜{code} 月營收與獲利", "url": links["fundamentals_ref"], "source": "Yahoo股市"})
+        refs.append({"category": "個股新聞", "label": f"Yahoo 奇摩｜{code} {name} 即時新聞", "url": links["news"], "source": "Yahoo股市"})
+    else:
+        refs.append({"category": "機構籌碼", "label": f"Yahoo Finance｜{code} 機構持股與內部人", "url": links["chips_ref"], "source": "Yahoo Finance"})
+        refs.append({"category": "財報品質", "label": f"Yahoo Finance｜{code} 損益表與自由現金流", "url": links["fundamentals_ref"], "source": "Yahoo Finance"})
+        refs.append({"category": "個股新聞", "label": f"Yahoo Finance｜{code} 最新外媒新聞", "url": links["news"], "source": "Yahoo Finance"})
+
+    # Match up to 2 real RSS news articles directly tied to this stock or its active macro theme
+    if news_references:
+        name_tokens = [tok for tok in (code, name.split()[0] if name else "") if len(tok) >= 2]
+        theme_keywords: list[str] = []
+        theme_str = " ".join(themes) + " " + sector + " " + sub
+        kw_map = {
+            "資安": ["cyber", "cve", "security", "hack", "資安", "漏洞"],
+            "軍工": ["defense", "aerospace", "military", "nato", "軍工", "軍售", "國防"],
+            "航太": ["defense", "aerospace", "boeing", "lockheed", "航太"],
+            "半導體": ["semiconductor", "chip", "tsmc", "nvidia", "ai ", "半導體", "台積電", "晶片"],
+            "記憶體": ["memory", "micron", "hbm", "dram", "記憶體"],
+            "能源": ["oil", "energy", "opec", "hormuz", "shipping", "能源", "油價", "航運"],
+            "航運": ["shipping", "airline", "freight", "航運", "航空"],
+            "軟體": ["ai ", "cloud", "software", "anthropic", "openai", "軟體", "雲端"],
+            "金融": ["fed", "rate", "bank", "treasury", "央行", "升息", "金融"],
+            "衛星": ["satellite", "space", "starlink", "衛星"],
+            "機器人": ["robot", "edge ai", "automation", "機器人"],
+        }
+        for k, kws in kw_map.items():
+            if k in theme_str:
+                theme_keywords.extend(kws)
+
+        direct_hits: list[dict[str, str]] = []
+        theme_hits: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        for art in news_references:
+            u = art.get("url", "")
+            t = art.get("title", "")
+            if not u or not t or u in seen_urls:
+                continue
+            tl = t.lower()
+            if any(tok.lower() in tl for tok in name_tokens if len(tok) >= 3 or (market == "TW" and tok.isdigit())):
+                seen_urls.add(u)
+                direct_hits.append(art)
+            elif theme_keywords and any(kw in tl for kw in theme_keywords):
+                seen_urls.add(u)
+                theme_hits.append(art)
+
+        for art in (direct_hits + theme_hits)[:2]:
+            refs.append(
+                {
+                    "category": "相關新聞" if art in direct_hits else "主題新聞",
+                    "label": art["title"][:78] + ("…" if len(art["title"]) > 78 else ""),
+                    "url": art["url"],
+                    "source": art.get("source", "News"),
+                }
+            )
+    return refs
 
 
 def apply_commentary(
@@ -78,10 +156,12 @@ def render_all_reports(
     output_dir.mkdir(parents=True, exist_ok=True)
     data = apply_commentary(report_data, commentary_path)
 
-    # Enrich all stock entries with verified external chart/quote links
+    # Enrich all stock entries with verified external chart/quote links & selection references
+    news_refs = (data.get("macro") or {}).get("news_references") or []
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
         for item in data.get(bucket, []) or []:
             item["external_links"] = build_external_links(item)
+            item["reference_links"] = build_stock_references(item, news_refs)
 
     # Persist updated JSON
     json_path = output_dir / "selection_data.json"
