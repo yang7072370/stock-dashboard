@@ -17,7 +17,7 @@ from src.analysis.macro_schema import (
     load_macro_context,
     load_sector_mapping,
 )
-from src.analysis.scoring import evaluate_stock
+from src.analysis.scoring import backcompute_recent_history, evaluate_stock
 from src.analysis.technical import compute_technical_metrics
 from src.data.cache_db import MarketCacheDB
 from src.data.macro_indicators import fetch_macro_indicators
@@ -103,8 +103,8 @@ def run_pipeline(
         wl_lookup = {w.ticker: w for w in wl_info["watch"]}
         exclude_set = wl_info["exclude"]
 
-        # Fetch TWSE institutional & margin history
-        fetch_twse_chips_history(db, lookback_trading_days=3 if quick_test else 8)
+        # Fetch TWSE institutional & margin history (12 trading days so 10-day backcompute has rolling chips)
+        fetch_twse_chips_history(db, lookback_trading_days=3 if quick_test else 12)
 
         tw_tickers = [r["ticker"] for r in tw_universe if r["ticker"] not in exclude_set]
         batch_download_prices(
@@ -255,6 +255,48 @@ def run_pipeline(
             if t not in fm_cache:
                 fm_cache[t] = evaluate_four_masters(item, macro_indicators, weights_cfg=fm_weights)
             item["four_masters"] = fm_cache[t]
+
+    # Backcompute recent 10 trading days of scores for all selected/watchlist stocks so brand-new entrants have trend lines
+    backcomputed_map: dict[str, dict[str, Any]] = {}
+    selected_tickers: dict[str, dict[str, Any]] = {}
+    for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
+        for item in bucket:
+            selected_tickers.setdefault(item["ticker"], item)
+
+    tw_bench_bc = db.load_prices("^TWII") if "TW" in markets else None
+    us_bench_bc = db.load_prices("SPY") if "US" in markets else None
+    all_sel_funds = db.get_fundamentals(list(selected_tickers.keys()))
+
+    for t, item in selected_tickers.items():
+        pdf = db.load_prices(t)
+        is_tw = item["market"] == "TW"
+        cdf = db.load_tw_chips(item["code"], limit_days=20) if is_tw else None
+        recs = backcompute_recent_history(
+            stock_meta=item,
+            price_df=pdf,
+            benchmark_df=tw_bench_bc if is_tw else us_bench_bc,
+            fund=all_sel_funds.get(t),
+            tw_chips_df=cdf,
+            macro_ctx=macro_ctx,
+            sector_mapping=sector_mapping,
+            scoring_cfg=settings["scoring"],
+            macro_indicators=macro_indicators,
+            fm_weights=fm_weights,
+            lookback_days=10,
+        )
+        if recs:
+            backcomputed_map[t] = {
+                "code": item.get("code", t.split(".")[0]),
+                "name": item.get("name", t),
+                "market": item["market"],
+                "records": recs,
+            }
+
+    if backcomputed_map:
+        (report_dir / "backcomputed_history.json").write_text(
+            json.dumps(backcomputed_map, ensure_ascii=False), encoding="utf-8"
+        )
+        logger.info("Backcomputed 10-day prior trend history for %d selected stocks", len(backcomputed_map))
 
     report_data = {
         "run_date": date_str,
