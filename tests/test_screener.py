@@ -378,11 +378,12 @@ def test_macro_indicators_parsers_and_four_masters(tmp_path: Path):
     assert "trendModal" in html
     assert "openTrendModal" in html
     assert "score_history.json" in html
+    assert "指標分數介紹與計算公式說明" in html
 
 
 def test_stock_references_and_score_history_backfill(tmp_path: Path):
     import json
-    from src.report.renderer import build_stock_references
+    from src.report.renderer import build_macro_card_links, build_stock_references
     from src.report.site_builder import build_score_history
 
     stock = {
@@ -393,15 +394,34 @@ def test_stock_references_and_score_history_backfill(tmp_path: Path):
         "sector": "半導體業",
         "exchange": "TWSE",
         "macro": {"themes_swing": ["AI 與先進半導體龍頭 (+6)"]},
+        "reference_links": [
+            {"category": "📢 重訊/公告", "label": "12/20 經濟日報｜台積電法說展望", "url": "https://example.com/tw-outlook", "source": "經濟日報"}
+        ],
     }
     news = [
-        {"source": "CNBC", "title": "TSMC 2330 expands advanced packaging capacity", "url": "https://example.com/tsmc"},
-        {"source": "BBC", "title": "Global semiconductor demand hits record", "url": "https://example.com/semi"},
+        {"source": "CNBC", "title": "TSMC 2330 expands advanced packaging capacity", "url": "https://example.com/tsmc", "pillar": "【前瞻科技與資安】"},
+        {"source": "BBC", "title": "Fed signals higher rates on inflation data", "url": "https://example.com/fed", "pillar": "【國際地緣與美股】"},
     ]
     refs = build_stock_references(stock, news)
-    assert any(r["category"] == "籌碼依據" and "institutional-trading" in r["url"] for r in refs)
-    assert any(r["category"] == "財報營收" and "revenue" in r["url"] for r in refs)
+    # Must NOT emit generic Yahoo institutional/revenue metric tabs
+    assert not any("institutional-trading" in r["url"] or r["url"].endswith("/revenue") for r in refs)
+    assert any(r["url"] == "https://example.com/tw-outlook" for r in refs)
     assert any(r["url"] == "https://example.com/tsmc" for r in refs)
+    assert any("重訊" in r["category"] for r in refs)
+
+    card_links = build_macro_card_links(
+        {
+            "macro": {
+                "news_references": news,
+                "upcoming_events": ["12/25 聯準會利率會議紀要", "12/26 美國失業金數據"],
+            }
+        }
+    )
+    assert len(card_links["executive_refs"]) >= 2
+    assert len(card_links["regime_refs"]) >= 1
+    assert len(card_links["event_items"]) == 2
+    assert card_links["event_items"][0]["url"] == "https://example.com/fed"
+    assert card_links["event_items"][1]["url"].startswith("https://news.google.com/search?q=")
 
     # Simulate archived gh-pages HTML from an older date + newer selection_data.json
     existing_site = tmp_path / "existing_site"
