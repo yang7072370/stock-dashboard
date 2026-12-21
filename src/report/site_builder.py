@@ -109,32 +109,54 @@ def _ingest_report_data_into_history(
     if len(run_date) != 10:
         return
     macro_ind = report_data.get("macro_indicators")
+    def _upsert_stock_snap(s: dict[str, Any], allow_overwrite_full: bool = True) -> None:
+        ticker = str(s.get("ticker") or "").strip()
+        if not ticker:
+            return
+        # Backfill four_masters for ranks #11-#12 on archived days that had macro_indicators
+        if not s.get("four_masters") and macro_ind and s.get("technical") and s.get("scores"):
+            s = {**s, "four_masters": evaluate_four_masters(s, macro_ind)}
+        entry = stocks_map.setdefault(
+            ticker,
+            {
+                "code": s.get("code", ticker.split(".")[0]),
+                "name": s.get("name", ticker),
+                "market": s.get("market", "US"),
+                "by_date": {},
+            },
+        )
+        if s.get("name"):
+            entry["name"] = s["name"]
+        snap = _snapshot_from_stock(run_date, s)
+        prev = entry["by_date"].get(run_date)
+        if prev is None:
+            entry["by_date"][run_date] = snap
+            return
+        if not allow_overwrite_full:
+            # Fill only missing fields without clobbering a full snapshot from primary buckets
+            merged = dict(prev)
+            for k, v in snap.items():
+                if v is not None and merged.get(k) is None:
+                    merged[k] = v
+            entry["by_date"][run_date] = merged
+            return
+        if "b" in prev and "b" not in snap:
+            snap.update({k: prev[k] for k in ("fm_sw", "fm_co", "b", "l", "z", "y") if k in prev})
+        entry["by_date"][run_date] = snap
+
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
         for s in report_data.get(bucket) or []:
-            ticker = str(s.get("ticker") or "").strip()
-            if not ticker:
-                continue
-            # Backfill four_masters for ranks #11-#12 on archived days that had macro_indicators
-            if not s.get("four_masters") and macro_ind and s.get("technical") and s.get("scores"):
-                s = {**s, "four_masters": evaluate_four_masters(s, macro_ind)}
-            entry = stocks_map.setdefault(
-                ticker,
-                {
-                    "code": s.get("code", ticker.split(".")[0]),
-                    "name": s.get("name", ticker),
-                    "market": s.get("market", "US"),
-                    "by_date": {},
-                },
-            )
-            if s.get("name"):
-                entry["name"] = s["name"]
-            snap = _snapshot_from_stock(run_date, s)
-            prev = entry["by_date"].get(run_date)
-            # Prefer record that includes four_masters if both exist for the same day
-            if prev is None or ("b" in snap and "b" not in prev) or True:
-                if prev and "b" in prev and "b" not in snap:
-                    snap.update({k: prev[k] for k in ("fm_sw", "fm_co", "b", "l", "z", "y") if k in prev})
-                entry["by_date"][run_date] = snap
+            _upsert_stock_snap(s, allow_overwrite_full=True)
+
+    # Also ingest per-theme recommended TW/US stocks (including extra-attention picks outside Top 12)
+    theme_recs = report_data.get("theme_recommendations") or {}
+    for rec_info in theme_recs.values():
+        if not isinstance(rec_info, dict):
+            continue
+        for mk in ("tw", "us"):
+            for p in rec_info.get(mk) or []:
+                if isinstance(p, dict) and p.get("ticker") and (p.get("scores") or p.get("four_masters")):
+                    _upsert_stock_snap(p, allow_overwrite_full=False)
 
 
 def build_score_history(
