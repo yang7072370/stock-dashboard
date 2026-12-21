@@ -139,3 +139,91 @@ def compute_macro_adjustment(
     # Clamp total macro adjustment to [-15, +15] so macro enhances rather than overrides math
     res.score_delta = round(max(-15.0, min(15.0, total_delta)), 2)
     return res
+
+
+def build_theme_stock_recommendations(
+    macro_ctx: dict[str, Any],
+    sector_mapping: dict[str, dict[str, Any]],
+    tw_evaluated: list[dict[str, Any]],
+    us_evaluated: list[dict[str, Any]],
+    selected_tickers: set[str] | None = None,
+    top_k_per_market: int = 3,
+) -> dict[str, dict[str, Any]]:
+    """For each active macro theme, pick top TW & US stocks from the evaluated universe for extra attention."""
+    selected = selected_tickers or set()
+    result: dict[str, dict[str, Any]] = {}
+
+    for adj in macro_ctx.get("theme_adjustments") or []:
+        if not isinstance(adj, dict):
+            continue
+        theme_key = str(adj.get("theme") or "").strip()
+        if not theme_key:
+            continue
+        delta = float(adj.get("score_delta", 0) or 0)
+        is_tailwind = delta > 0
+        cfg = sector_mapping.get(theme_key, {})
+        label = str(cfg.get("label") or adj.get("label") or theme_key).strip()
+        rep_tickers = {str(x).upper() for x in (cfg.get("tickers") or [])}
+
+        def _pick_market(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            scored: list[tuple[float, dict[str, Any]]] = []
+            seen: set[str] = set()
+            for s in pool:
+                t = str(s.get("ticker") or "").upper()
+                c = str(s.get("code") or t.split(".")[0]).upper()
+                if not t or t in seen:
+                    continue
+                is_rep = (t in rep_tickers) or (c in rep_tickers)
+                m_themes = (s.get("macro") or {}).get("themes_swing") or []
+                matched_label = any(str(mt).startswith(label) for mt in m_themes)
+                if not is_rep and not matched_label:
+                    continue
+                seen.add(t)
+
+                sw = float(s.get("swing_score") or 0.0)
+                co = float(s.get("core_score") or 0.0)
+                best = max(sw, co)
+                if is_tailwind:
+                    if best < 55.0:
+                        continue
+                    rank_val = best + (3.0 if is_rep else 0.0)
+                else:
+                    if not is_rep and co < 58.0:
+                        continue
+                    rank_val = co + (4.0 if is_rep else 0.0)
+
+                tech = s.get("technical") or {}
+                scored.append(
+                    (
+                        rank_val,
+                        {
+                            "ticker": s["ticker"],
+                            "code": s.get("code", c),
+                            "name": s.get("name", c),
+                            "market": s.get("market", "US"),
+                            "exchange": s.get("exchange", ""),
+                            "close": round(float(tech.get("close") or 0.0), 2),
+                            "change_1d_pct": round(float(tech.get("change_1d_pct") or 0.0), 2),
+                            "swing_score": round(sw, 1),
+                            "core_score": round(co, 1),
+                            "in_top_list": s["ticker"] in selected,
+                        },
+                    )
+                )
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+            return [item for _, item in scored[:top_k_per_market]]
+
+        tw_picks = _pick_market(tw_evaluated)
+        us_picks = _pick_market(us_evaluated)
+        if is_tailwind:
+            stance_note = "依全市場量化掃描篩出分數達標（≥ 55 分）之受惠台美標的，點擊代號可直接開啟 TradingView 報價圖。"
+        else:
+            stance_note = "本主題目前屬宏觀逆風（無積極買進推薦）；以下為受影響族群中基本面／抗震評分較佳之代表標的，供風險控管與拉回觀察。"
+
+        result[theme_key] = {
+            "tw": tw_picks,
+            "us": us_picks,
+            "stance_note": stance_note,
+        }
+    return result
