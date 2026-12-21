@@ -659,6 +659,29 @@ def test_expert_feeds_and_theme_modal_rendering(tmp_path: Path):
     assert "https://example.com/nato" in html
     assert "今日無更新" in md
 
+    # Verify per-theme TW & US stock recommendation builder (tailwind >=55 vs headwind resilience)
+    from src.analysis.macro_schema import build_theme_stock_recommendations, load_sector_mapping
+
+    s_map = load_sector_mapping(Path("config/sector_mapping.yaml"))
+    tw_eval = [
+        {"ticker": "2634.TW", "code": "2634", "name": "漢翔", "market": "TW", "exchange": "TWSE", "swing_score": 72.5, "core_score": 68.0, "technical": {"close": 52.0, "change_1d_pct": 2.1}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
+        {"ticker": "2208.TW", "code": "2208", "name": "台船", "market": "TW", "exchange": "TWSE", "swing_score": 48.0, "core_score": 45.0, "technical": {"close": 19.0, "change_1d_pct": -0.5}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
+    ]
+    us_eval = [
+        {"ticker": "LMT", "code": "LMT", "name": "Lockheed Martin", "market": "US", "swing_score": 66.0, "core_score": 74.0, "technical": {"close": 510.0, "change_1d_pct": 1.4}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
+    ]
+    recs = build_theme_stock_recommendations(
+        macro_ctx=report_data["macro"],
+        sector_mapping=s_map,
+        tw_evaluated=tw_eval,
+        us_evaluated=us_eval,
+        selected_tickers={"LMT"},
+    )
+    def_rec = recs["defense_aerospace"]
+    assert len(def_rec["tw"]) == 1 and def_rec["tw"][0]["code"] == "2634" and def_rec["tw"][0]["in_top_list"] is False
+    assert len(def_rec["us"]) == 1 and def_rec["us"][0]["code"] == "LMT" and def_rec["us"][0]["in_top_list"] is True
+
+
 
 
 
