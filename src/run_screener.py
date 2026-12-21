@@ -13,6 +13,7 @@ import yaml
 
 from src.analysis.four_masters import evaluate_four_masters
 from src.analysis.macro_schema import (
+    build_theme_stock_recommendations,
     extract_explicit_tickers,
     load_macro_context,
     load_sector_mapping,
@@ -306,6 +307,15 @@ def run_pipeline(
         )
         logger.info("Backcomputed 10-day prior trend history for %d selected stocks", len(backcomputed_map))
 
+    theme_recommendations = build_theme_stock_recommendations(
+        macro_ctx=macro_ctx,
+        sector_mapping=sector_mapping,
+        tw_evaluated=tw_evaluated,
+        us_evaluated=us_evaluated,
+        selected_tickers=set(selected_tickers.keys()),
+        top_k_per_market=3,
+    )
+
     report_data = {
         "run_date": date_str,
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -320,6 +330,7 @@ def run_pipeline(
         },
         "macro": macro_ctx,
         "macro_indicators": macro_indicators,
+        "theme_recommendations": theme_recommendations,
         "executive_overview": "",
         "watchlist": watchlist_results,
         "tw_swing": tw_swing,
