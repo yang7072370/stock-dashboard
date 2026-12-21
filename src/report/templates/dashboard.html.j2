@@ -836,7 +836,7 @@
 
     const points = records
       .filter(r => r[activeTrendMetric] !== null && r[activeTrendMetric] !== undefined)
-      .map(r => ({ d: r.d, val: Number(r[activeTrendMetric]), close: r.close }));
+      .map(r => ({ d: r.d, val: Number(r[activeTrendMetric]), close: r.close, est: Boolean(r.est) }));
 
     if (!points.length) {
       document.getElementById('trendBody').innerHTML =
@@ -851,14 +851,16 @@
       ? '<span style="color:var(--muted);font-size:0.8rem;">（目前累積 1 日，後續每日自動繪製趨勢）</span>'
       : `<span class="${diff >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${diff >= 0 ? '+' : ''}${diff.toFixed(1)}${meta.unit} ${diff > 0 ? '▲' : (diff < 0 ? '▼' : '—')} (較前日)</span>`;
 
-    const recentDesc = [...points].reverse().slice(0, 12);
+    const hasEst = points.some(p => p.est);
+    const recentDesc = [...points].reverse().slice(0, 14);
     const rowsHtml = recentDesc.map((p, idx) => {
       const older = recentDesc[idx + 1];
       const dlt = older ? (p.val - older.val) : null;
       const dltStr = dlt === null ? '—' : `<span class="${dlt >= 0 ? 'pos' : 'neg'}">${dlt >= 0 ? '+' : ''}${dlt.toFixed(1)}</span>`;
+      const estTag = p.est ? ' <span style="font-size:0.68rem;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:0 4px;">回溯</span>' : '';
       return `
         <tr>
-          <td>${p.d}</td>
+          <td>${p.d}${estTag}</td>
           <td class="num" style="font-weight:700;color:${meta.color};">${p.val.toFixed(1)}${meta.unit}</td>
           <td class="num">${dltStr}</td>
           <td class="num">${p.close != null ? p.close : '—'}</td>
@@ -880,6 +882,7 @@
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
+      ${hasEst ? '<div style="font-size:0.74rem;color:var(--muted);margin-top:8px;">※ 標註「回溯」為依歷史每日 K 線價量與台股法人籌碼還原之進榜前分數，方便觀察起漲轉強軌跡。</div>' : ''}
     `;
   }
 
