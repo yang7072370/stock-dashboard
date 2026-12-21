@@ -143,3 +143,81 @@ def evaluate_stock(
         "risk_flags": risk_flags,
         "ai_commentary": "",
     }
+
+
+def backcompute_recent_history(
+    stock_meta: dict[str, Any],
+    price_df,
+    benchmark_df,
+    fund: dict[str, Any] | None,
+    tw_chips_df,
+    macro_ctx: dict[str, Any],
+    sector_mapping: dict[str, dict[str, Any]],
+    scoring_cfg: dict[str, Any],
+    macro_indicators: dict[str, Any],
+    fm_weights: dict[str, Any] | None = None,
+    lookback_days: int = 10,
+) -> list[dict[str, Any]]:
+    """Backcompute the last N trading days of technical/chips/composite/4-masters scores from cached history."""
+    from src.analysis.four_masters import evaluate_four_masters
+
+    if price_df is None or len(price_df) < 35:
+        return []
+
+    work = price_df.sort_index()
+    total_rows = len(work)
+    # Exclude the latest day (handled by live run) and walk back up to lookback_days prior trading days
+    start_idx = max(30, total_rows - 1 - lookback_days)
+    records: list[dict[str, Any]] = []
+
+    for end_idx in range(start_idx, total_rows - 1):
+        sub_price = work.iloc[: end_idx + 1]
+        cutoff_dt = sub_price.index[-1]
+        d_str = cutoff_dt.strftime("%Y-%m-%d")
+
+        sub_bench = None
+        if benchmark_df is not None and not benchmark_df.empty:
+            sub_bench = benchmark_df[benchmark_df.index <= cutoff_dt]
+
+        sub_chips = None
+        if tw_chips_df is not None and not tw_chips_df.empty and "trade_date" in tw_chips_df.columns:
+            sub_chips = tw_chips_df[tw_chips_df["trade_date"] <= d_str]
+
+        ev = evaluate_stock(
+            stock_meta=stock_meta,
+            price_df=sub_price,
+            benchmark_df=sub_bench,
+            fund=fund,
+            tw_chips_df=sub_chips,
+            macro_ctx=macro_ctx,
+            sector_mapping=sector_mapping,
+            scoring_cfg=scoring_cfg,
+        )
+        if not ev:
+            continue
+        fm = evaluate_four_masters(ev, macro_indicators, weights_cfg=fm_weights)
+        sc = ev["scores"]
+        fm_sc = fm["scores"]
+        records.append(
+            {
+                "d": d_str,
+                "est": True,
+                "close": ev["technical"]["close"],
+                "swing": ev["swing_score"],
+                "core": ev["core_score"],
+                "sw_tech": sc["swing_tech"],
+                "co_tech": sc["core_tech"],
+                "chips": sc["chips"],
+                "fund": sc["fundamental"],
+                "mac_sw": sc["macro_swing"],
+                "mac_co": sc["macro_core"],
+                "fm_sw": fm["swing_confidence_pct"],
+                "fm_co": fm["core_confidence_pct"],
+                "b": fm_sc["buffett"],
+                "l": fm_sc["livermore"],
+                "z": fm_sc["li_zhenyu"],
+                "y": fm_sc["you_tinghao"],
+            }
+        )
+    return records
+
