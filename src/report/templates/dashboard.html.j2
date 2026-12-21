@@ -1242,10 +1242,11 @@
   // Load historical dates dropdown when hosted as web site
   async function initDateSwitcher() {
     if (location.protocol === 'file:') return;
+    const bust = '?t=' + Date.now();
     const candidates = ['./dates.json', '../dates.json'];
     for (const url of candidates) {
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url + bust, { cache: 'no-store' });
         if (!resp.ok) continue;
         const payload = await resp.json();
         const dates = payload.dates || [];
@@ -1265,9 +1266,10 @@
 
   async function initTrendHistory() {
     if (location.protocol === 'file:') return;
+    const bust = '?t=' + Date.now();
     for (const url of ['./score_history.json', '../score_history.json']) {
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url + bust, { cache: 'no-store' });
         if (!resp.ok) continue;
         SCORE_HISTORY = await resp.json();
         return;
