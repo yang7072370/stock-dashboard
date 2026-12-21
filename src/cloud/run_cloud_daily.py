@@ -13,6 +13,10 @@ import requests
 import yaml
 
 from src.analysis.macro_schema import load_sector_mapping
+from src.cloud.expert_feeds import (
+    build_expert_briefing_for_gemini,
+    fetch_daily_expert_observations,
+)
 from src.cloud.gas_bridge import (
     fetch_briefings_via_gas,
     fetch_watchlist_csv_via_gas,
@@ -130,6 +134,16 @@ def main() -> None:
         except Exception as exc:
             logger.warning("Gemini Search Grounding failed (%s); falling back to quantitative baseline.", exc)
 
+    # 2b. Fetch daily public market observations for Li Zhenyu & You Tinghao (only fresh daily updates)
+    expert_obs: dict[str, object] | None = None
+    try:
+        expert_obs = fetch_daily_expert_observations(run_date)
+        expert_briefing = build_expert_briefing_for_gemini(expert_obs)
+        if expert_briefing:
+            briefings.append(expert_briefing)
+    except Exception as exc:
+        logger.warning("Daily expert observations fetch failed (%s); continuing.", exc)
+
     # Collect raw RSS article links across briefings so individual stocks can cite real source URLs
     collected_news_refs: list[dict[str, str]] = []
     for b in briefings:
@@ -148,13 +162,30 @@ def main() -> None:
             )
             if collected_news_refs:
                 macro_ctx["news_references"] = collected_news_refs[:80]
+            if expert_obs:
+                ai_exp_sums = macro_ctx.get("expert_summaries") or {}
+                for ek in ("li_zhenyu", "you_tinghao"):
+                    exp_entry = (expert_obs.get("experts") or {}).get(ek)
+                    ai_txt = str(ai_exp_sums.get(ek) or "").strip()
+                    if exp_entry and exp_entry.get("has_update") and ai_txt:
+                        exp_entry["summary"] = ai_txt
+                macro_ctx["expert_observations"] = expert_obs
             macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
             logger.info("Extracted macro context from %d briefing(s) (%d news links)", len(briefings), len(collected_news_refs))
         except Exception as exc:
             logger.warning("Macro extraction step failed (%s); falling back to quantitative baseline.", exc)
-            macro_path = None
+            if expert_obs:
+                fallback_macro = {"date": run_date, "expert_observations": expert_obs}
+                macro_path.write_text(json.dumps(fallback_macro, ensure_ascii=False, indent=2), encoding="utf-8")
+            else:
+                macro_path = None
     else:
         logger.info("Briefings or GEMINI_API_KEY not available; running quantitative baseline.")
+        if expert_obs and not macro_path.exists():
+            macro_path.write_text(
+                json.dumps({"date": run_date, "expert_observations": expert_obs}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         macro_path = macro_path if macro_path.exists() else None
 
     # 3. Run full TW/US quantitative screening pipeline
