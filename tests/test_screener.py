@@ -660,15 +660,37 @@ def test_expert_feeds_and_theme_modal_rendering(tmp_path: Path):
     assert "今日無更新" in md
 
     # Verify per-theme TW & US stock recommendation builder (tailwind >=55 vs headwind resilience)
+    import json
     from src.analysis.macro_schema import build_theme_stock_recommendations, load_sector_mapping
+    from src.report.site_builder import build_score_history
 
     s_map = load_sector_mapping(Path("config/sector_mapping.yaml"))
     tw_eval = [
-        {"ticker": "2634.TW", "code": "2634", "name": "漢翔", "market": "TW", "exchange": "TWSE", "swing_score": 72.5, "core_score": 68.0, "technical": {"close": 52.0, "change_1d_pct": 2.1}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
-        {"ticker": "2208.TW", "code": "2208", "name": "台船", "market": "TW", "exchange": "TWSE", "swing_score": 48.0, "core_score": 45.0, "technical": {"close": 19.0, "change_1d_pct": -0.5}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
+        {
+            "ticker": "2634.TW", "code": "2634", "name": "漢翔", "market": "TW", "exchange": "TWSE",
+            "swing_score": 72.5, "core_score": 68.0,
+            "technical": {"close": 52.0, "change_1d_pct": 2.1},
+            "scores": {"swing_tech": 74.0, "core_tech": 70.0, "chips": 68.0, "fundamental": 65.0, "macro_swing": 8.0, "macro_core": 6.8},
+            "four_masters": {"swing_confidence_pct": 71.0, "core_confidence_pct": 66.0, "scores": {"buffett": 3.5, "livermore": 4.0, "li_zhenyu": 3.5, "you_tinghao": 2.5}},
+            "macro": {"themes_swing": ["國防軍工與航太 (+8)"]},
+        },
+        {
+            "ticker": "2208.TW", "code": "2208", "name": "台船", "market": "TW", "exchange": "TWSE",
+            "swing_score": 48.0, "core_score": 45.0,
+            "technical": {"close": 19.0, "change_1d_pct": -0.5},
+            "scores": {"swing_tech": 45.0, "core_tech": 42.0, "chips": 50.0, "fundamental": 40.0, "macro_swing": 8.0, "macro_core": 6.8},
+            "macro": {"themes_swing": ["國防軍工與航太 (+8)"]},
+        },
     ]
     us_eval = [
-        {"ticker": "LMT", "code": "LMT", "name": "Lockheed Martin", "market": "US", "swing_score": 66.0, "core_score": 74.0, "technical": {"close": 510.0, "change_1d_pct": 1.4}, "macro": {"themes_swing": ["國防軍工與航太 (+8)"]}},
+        {
+            "ticker": "LMT", "code": "LMT", "name": "Lockheed Martin", "market": "US",
+            "swing_score": 66.0, "core_score": 74.0,
+            "technical": {"close": 510.0, "change_1d_pct": 1.4},
+            "scores": {"swing_tech": 65.0, "core_tech": 72.0, "chips": 60.0, "fundamental": 78.0, "macro_swing": 8.0, "macro_core": 6.8},
+            "four_masters": {"swing_confidence_pct": 68.0, "core_confidence_pct": 74.0, "scores": {"buffett": 4.0, "livermore": 3.5, "li_zhenyu": 4.0, "you_tinghao": 3.0}},
+            "macro": {"themes_swing": ["國防軍工與航太 (+8)"]},
+        },
     ]
     recs = build_theme_stock_recommendations(
         macro_ctx=report_data["macro"],
@@ -679,7 +701,27 @@ def test_expert_feeds_and_theme_modal_rendering(tmp_path: Path):
     )
     def_rec = recs["defense_aerospace"]
     assert len(def_rec["tw"]) == 1 and def_rec["tw"][0]["code"] == "2634" and def_rec["tw"][0]["in_top_list"] is False
+    assert def_rec["tw"][0]["four_masters"]["scores"]["buffett"] == 3.5
     assert len(def_rec["us"]) == 1 and def_rec["us"][0]["code"] == "LMT" and def_rec["us"][0]["in_top_list"] is True
+
+    # Verify extra-attention theme pick (2634.TW) is ingested into score_history.json with 4 dimensions + 4 masters
+    rep_root = tmp_path / "theme_hist_reports"
+    d_dir = rep_root / "2026-12-22"
+    d_dir.mkdir(parents=True)
+    report_data["theme_recommendations"] = recs
+    outs2 = render_all_reports(report_data, d_dir)
+    html2 = outs2["dashboard"].read_text(encoding="utf-8")
+    assert "['tw_picks', 'us_picks']" in html2
+    assert "openTrendModal('" in html2
+
+    site_out = tmp_path / "theme_hist_site"
+    site_out.mkdir()
+    hist_obj = json.loads(build_score_history(rep_root, site_out).read_text(encoding="utf-8"))
+    assert "2634.TW" in hist_obj["stocks"]
+    rec_2634 = hist_obj["stocks"]["2634.TW"]["records"][0]
+    assert rec_2634["sw_tech"] == 74.0
+    assert rec_2634["b"] == 3.5 and rec_2634["fm_sw"] == 71.0
+
 
 
 
