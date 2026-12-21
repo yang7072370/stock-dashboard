@@ -35,6 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Checkout source code (main)
+        uses: actions/checkout@v4
+
       - name: Checkout existing published site (gh-pages) to check today status & preserve history
         uses: actions/checkout@v4
         continue-on-error: true
@@ -71,12 +74,6 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
           PY
-
-      - name: Checkout source code (main)
-        if: steps.guard.outputs.should_run == 'true'
-        uses: actions/checkout@v4
-        with:
-          clean: false
 
       - name: Set up Python 3.13
         if: steps.guard.outputs.should_run == 'true'
