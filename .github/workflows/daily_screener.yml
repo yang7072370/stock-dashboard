@@ -75,6 +75,8 @@ jobs:
       - name: Checkout source code (main)
         if: steps.guard.outputs.should_run == 'true'
         uses: actions/checkout@v4
+        with:
+          clean: false
 
       - name: Set up Python 3.13
         if: steps.guard.outputs.should_run == 'true'
