@@ -442,5 +442,75 @@ def test_stock_references_and_score_history_backfill(tmp_path: Path):
     assert recs[1]["swing"] == 68.5
 
 
+def test_backcompute_recent_history_and_merge(tmp_path: Path):
+    import json
+    import yaml
+    from src.analysis.scoring import backcompute_recent_history
+    from src.report.site_builder import build_score_history
+
+    settings = yaml.safe_load((ROOT / "config" / "settings.yaml").read_text(encoding="utf-8"))
+    sector_map = load_sector_mapping(ROOT / "config" / "sector_mapping.yaml")
+    pdf = _make_price_df(80, 50.0, 0.004)
+    bench = _make_price_df(80, 100.0, 0.001)
+    macro_ind = {
+        "us_10y_yield": 4.86,
+        "tw_cycle": {"light": "紅燈", "score": 40},
+        "us_ism_pmi": {"value": 55.4},
+        "you_guidance": {"tw": {"score": 2.0, "allocation": "35%～45%"}, "us": {"score": 2.5, "allocation": "50%～60%"}},
+    }
+    recs = backcompute_recent_history(
+        stock_meta={"ticker": "1229.TW", "code": "1229", "market": "TW", "name": "聯華", "sector": "食品工業"},
+        price_df=pdf,
+        benchmark_df=bench,
+        fund={"pe": 18.0, "rev_yoy": 15.0, "eps_quarterly": 1.2},
+        tw_chips_df=None,
+        macro_ctx={"market_regime": {"rate_direction": "hawkish"}, "theme_adjustments": [], "explicit_tickers": []},
+        sector_mapping=sector_map,
+        scoring_cfg=settings["scoring"],
+        macro_indicators=macro_ind,
+        lookback_days=5,
+    )
+    assert len(recs) == 5
+    assert all(r["est"] is True and "b" in r and "swing" in r for r in recs)
+
+    # Verify merge fills missing dates without overwriting a real captured snapshot
+    reports_root = tmp_path / "reports"
+    day_dir = reports_root / "2026-12-22"
+    day_dir.mkdir(parents=True)
+    real_date = recs[-1]["d"]
+    (day_dir / "selection_data.json").write_text(
+        json.dumps(
+            {
+                "run_date": real_date,
+                "watchlist": [],
+                "tw_swing": [
+                    {
+                        "ticker": "1229.TW", "code": "1229", "name": "聯華", "market": "TW",
+                        "swing_score": 99.9, "core_score": 88.8, "technical": {"close": 60.0},
+                        "scores": {"swing_tech": 90.0, "core_tech": 85.0, "chips": 80.0, "fundamental": 85.0, "macro_swing": 0.0, "macro_core": 0.0},
+                    }
+                ],
+                "tw_core": [], "us_swing": [], "us_core": [],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (day_dir / "backcomputed_history.json").write_text(
+        json.dumps({"1229.TW": {"code": "1229", "name": "聯華", "market": "TW", "records": recs}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    hist = json.loads(build_score_history(reports_root, site_dir).read_text(encoding="utf-8"))
+    merged = hist["stocks"]["1229.TW"]["records"]
+    assert len(merged) == 5
+    # Real captured day must NOT be overwritten by backcomputed estimate
+    assert merged[-1]["swing"] == 99.9
+    assert not merged[-1].get("est")
+    assert merged[0].get("est") is True
+
+
+
 
 
