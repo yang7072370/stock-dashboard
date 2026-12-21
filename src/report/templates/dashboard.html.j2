@@ -313,6 +313,28 @@
       border: 1px dashed rgba(148, 163, 184, 0.22);
     }
     #themeModal { z-index: 1050; }
+    .theme-picks-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 10px; margin-top: 8px;
+    }
+    .theme-picks-col {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .theme-picks-col-title {
+      font-size: 0.78rem; font-weight: 700; color: #93c5fd; margin-bottom: 7px;
+    }
+    .theme-pick-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 0; border-bottom: 1px solid rgba(51, 65, 85, 0.45); font-size: 0.8rem;
+    }
+    .theme-pick-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .theme-pick-tag {
+      font-size: 0.66rem; font-weight: 700; padding: 1px 5px; border-radius: 4px;
+      margin-left: 4px; vertical-align: middle;
+    }
+    .tag-extra { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .tag-listed { background: rgba(34, 197, 94, 0.16); color: #86efac; }
     .formula-section {
       margin-top: 28px; background: var(--surface); border: 1px solid var(--border);
       border-radius: 14px; padding: 18px 20px;
@@ -981,6 +1003,61 @@
     document.getElementById('themeModalTitle').innerHTML =
       `${isUp ? '▲' : '▼'} ${escapeHtml(label)} <span class="badge ${badgeCls}" style="margin-left:6px;">${dirLabel} (${signStr})</span>`;
 
+    const twPicks = Array.isArray(th.tw_picks) ? th.tw_picks : [];
+    const usPicks = Array.isArray(th.us_picks) ? th.us_picks : [];
+    const pickHeader = isUp
+      ? '🎯 順風主題・推薦額外關注台美個股'
+      : '⚠️ 逆風主題・受影響族群抗震／警戒觀察個股';
+    const pickNote = th.pick_note || (isUp
+      ? '依全市場量化掃描篩出分數達標之受惠標的，點擊名稱開啟 TradingView 技術圖。'
+      : '逆風主題無積極買進推薦；以下為受影響族群中抗震評分較佳之代表標的，供風險控管觀察。');
+
+    const renderPickCol = (flag, title, list) => {
+      if (!list.length) {
+        return `
+          <div class="theme-picks-col">
+            <div class="theme-picks-col-title">${flag} ${title}</div>
+            <div style="font-size:0.78rem;color:var(--muted);padding:4px 0;">目前無特別推薦之關注個股</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="theme-picks-col">
+          <div class="theme-picks-col-title">${flag} ${title}</div>
+          ${list.map(p => {
+            const chg = Number(p.change_1d_pct || 0);
+            const chgCls = chg >= 0 ? 'pos' : 'neg';
+            const statusTag = p.in_top_list
+              ? '<span class="theme-pick-tag tag-listed">今日上榜</span>'
+              : '<span class="theme-pick-tag tag-extra">額外關注</span>';
+            return `
+              <div class="theme-pick-row">
+                <div>
+                  <a class="ticker-link" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(p.code)}</strong> ${escapeHtml(p.name)}<span class="ext-ico">↗</span></a>${statusTag}
+                  <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">短波 ${Number(p.swing_score || 0).toFixed(1)} ｜ 核心 ${Number(p.core_score || 0).toFixed(1)}</div>
+                </div>
+                <div style="text-align:right;white-space:nowrap;">
+                  <div style="font-weight:700;">${p.close}</div>
+                  <div class="${chgCls}" style="font-size:0.73rem;">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    };
+
+    const picksHtml = `
+      <div class="ref-section" style="margin-top:14px;">
+        <div class="ref-title">${pickHeader}</div>
+        <div style="font-size:0.76rem;color:var(--muted);margin-bottom:6px;">${escapeHtml(pickNote)}</div>
+        <div class="theme-picks-grid">
+          ${renderPickCol('🇹🇼', '台股關注', twPicks)}
+          ${renderPickCol('🇺🇸', '美股關注', usPicks)}
+        </div>
+      </div>
+    `;
+
     const sources = Array.isArray(th.sources) ? th.sources : [];
     const sourcesHtml = sources.length
       ? `
@@ -1003,6 +1080,7 @@
         <div style="font-size:0.78rem;color:var(--accent);font-weight:700;margin-bottom:6px;">📌 簡報研判細節說明</div>
         <div style="font-size:0.88rem;line-height:1.65;color:#e2e8f0;">${escapeHtml(th.reason || '無額外細節說明。')}</div>
       </div>
+      ${picksHtml}
       ${sourcesHtml}
     `;
     document.getElementById('themeModal').classList.add('open');
