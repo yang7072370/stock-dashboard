@@ -190,6 +190,33 @@ def build_score_history(
         if payload:
             _ingest_report_data_into_history(stocks_map, payload)
 
+    # 2b. Merge backcomputed prior-day history ONLY for missing dates (never overwriting real daily captures!)
+    if reports_root.exists():
+        for p in sorted(reports_root.iterdir()):
+            bc_file = p / "backcomputed_history.json"
+            if p.is_dir() and len(p.name) == 10 and bc_file.exists():
+                try:
+                    bc_map = json.loads(bc_file.read_text(encoding="utf-8"))
+                    for ticker, info in bc_map.items():
+                        entry = stocks_map.setdefault(
+                            ticker,
+                            {
+                                "code": info.get("code", ticker.split(".")[0]),
+                                "name": info.get("name", ticker),
+                                "market": info.get("market", "US"),
+                                "by_date": {},
+                            },
+                        )
+                        for rec in info.get("records") or []:
+                            d_key = rec.get("d")
+                            if not d_key:
+                                continue
+                            # Strictly keep existing real snapshot; only fill genuinely missing prior days
+                            if d_key not in entry["by_date"]:
+                                entry["by_date"][d_key] = rec
+                except Exception as exc:
+                    logger.warning("Could not merge backcomputed_history.json from %s: %s", p.name, exc)
+
     # 3. Serialize compactly (trimmed to last `max_days` dates per stock)
     out_stocks: dict[str, Any] = {}
     all_dates: set[str] = set()
