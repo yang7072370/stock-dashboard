@@ -97,6 +97,7 @@ def _parse_rss_xml(xml_text: str, source_name: str, limit: int = 5) -> list[dict
         title = ""
         desc = ""
         pub = ""
+        link = ""
         for child in node:
             tag = child.tag.split("}")[-1].lower()
             if tag == "title" and not title:
@@ -105,8 +106,14 @@ def _parse_rss_xml(xml_text: str, source_name: str, limit: int = 5) -> list[dict
                 desc = _clean_text(child.text, 220)
             elif tag in ("pubdate", "published", "updated") and not pub:
                 pub = (child.text or "").strip()[:32]
+            elif tag == "link" and not link:
+                href = (child.attrib.get("href") or "").strip()
+                txt = (child.text or "").strip()
+                candidate = href or txt
+                if candidate.startswith("http"):
+                    link = candidate
         if title:
-            items.append({"source": source_name, "title": title, "summary": desc, "date": pub})
+            items.append({"source": source_name, "title": title, "summary": desc, "date": pub, "url": link})
     return items
 
 
@@ -142,6 +149,7 @@ def fetch_rss_briefings(run_date: str) -> list[dict[str, str]]:
         seen: set[str] = set()
         lines: list[str] = []
         sources_used: list[str] = []
+        deduped_items: list[dict[str, str]] = []
         for it in collected:
             key = it["title"][:45].lower()
             if key in seen:
@@ -151,6 +159,15 @@ def fetch_rss_briefings(run_date: str) -> list[dict[str, str]]:
                 sources_used.append(it["source"])
             snippet = f" — {it['summary']}" if it["summary"] and it["summary"] != it["title"] else ""
             lines.append(f"- [{it['source']}] {it['title']}{snippet}")
+            if it.get("url"):
+                deduped_items.append(
+                    {
+                        "source": it["source"],
+                        "title": it["title"],
+                        "url": it["url"],
+                        "pillar": pillar["marker"],
+                    }
+                )
 
         briefings.append(
             {
@@ -158,6 +175,7 @@ def fetch_rss_briefings(run_date: str) -> list[dict[str, str]]:
                 "subject": f"{pillar['marker']}{pillar['title']}（{', '.join(sources_used[:4])}）",
                 "date": run_date,
                 "body": "\n".join(lines)[:10000],
+                "items": deduped_items,
             }
         )
 
