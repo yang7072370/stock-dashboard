@@ -413,12 +413,31 @@ def test_stock_references_and_score_history_backfill(tmp_path: Path):
         {
             "macro": {
                 "news_references": news,
+                "theme_adjustments": [
+                    {
+                        "theme": "semiconductors_ai_leaders",
+                        "label": "AI 與先進半導體龍頭",
+                        "direction": "tailwind",
+                        "score_delta": 6,
+                        "reason": "台積電擴充先進封裝產能，AI 需求續強",
+                    },
+                    {
+                        "theme": "low_earth_orbit_satellite",
+                        "label": "低軌衛星與太空通訊",
+                        "direction": "tailwind",
+                        "score_delta": 5,
+                        "reason": "衛星組網加速",
+                    },
+                ],
                 "upcoming_events": ["12/25 聯準會利率會議紀要", "12/26 美國失業金數據"],
             }
         }
     )
     assert len(card_links["executive_refs"]) >= 2
     assert len(card_links["regime_refs"]) >= 1
+    assert len(card_links["theme_items"]) == 2
+    assert card_links["theme_items"][0]["sources"][0]["url"] == "https://example.com/tsmc"
+    assert card_links["theme_items"][1]["sources"][0]["url"].startswith("https://news.google.com/search?q=")
     assert len(card_links["event_items"]) == 2
     assert card_links["event_items"][0]["url"] == "https://example.com/fed"
     assert card_links["event_items"][1]["url"].startswith("https://news.google.com/search?q=")
@@ -529,6 +548,117 @@ def test_backcompute_recent_history_and_merge(tmp_path: Path):
     assert merged[-1]["swing"] == 99.9
     assert not merged[-1].get("est")
     assert merged[0].get("est") is True
+
+
+def test_expert_feeds_and_theme_modal_rendering(tmp_path: Path):
+    from src.cloud.expert_feeds import (
+        EXPERT_CONFIGS,
+        build_expert_briefing_for_gemini,
+        compute_freshness_window,
+        parse_expert_rss_xml,
+    )
+    from src.report.renderer import render_all_reports
+
+    start_dt, end_dt, _ = compute_freshness_window("2026-12-22")
+    # 2026-12-22 is Tuesday -> window starts 2026-12-21 08:00 Taipei
+    assert start_dt.strftime("%Y-%m-%d %H:%M") == "2026-12-21 08:00"
+
+    mon_start, _, _ = compute_freshness_window("2026-12-21")
+    # 2026-12-21 is Monday -> window reaches back to Friday 2026-12-18 08:00 Taipei
+    assert mon_start.strftime("%Y-%m-%d %H:%M") == "2026-12-18 08:00"
+
+    sample_sc_xml = """<rss version="2.0"><channel>
+      <item>
+        <title>2026/12/21(一)晶片禁令再升級 外資放假 台股集氣【早晨財經速解讀】</title>
+        <link>https://soundcloud.com/example/ep1</link>
+        <pubDate>Mon, 21 Dec 2026 01:09:05 +0000</pubDate>
+        <description>開盤前30分鐘，08:30 - 09:00 讓我們一起解讀財經時事。參加財經皓角總經訂閱</description>
+      </item>
+      <item>
+        <title>2026/12/18(五)舊集數不應入選</title>
+        <link>https://soundcloud.com/example/ep0</link>
+        <pubDate>Fri, 18 Dec 2026 01:11:00 +0000</pubDate>
+        <description>舊集數</description>
+      </item>
+    </channel></rss>"""
+    you_items = parse_expert_rss_xml(
+        sample_sc_xml, "財經皓角 Podcast", EXPERT_CONFIGS["you_tinghao"], start_dt, end_dt
+    )
+    assert len(you_items) == 1
+    assert "晶片禁令再升級" in you_items[0]["title"]
+    assert you_items[0]["summary"] == ""  # Boilerplate stripped
+
+    sample_gnews_xml = """<rss version="2.0"><channel>
+      <item>
+        <title>70萬粉絲財經YT游庭皓：系上最後一名的職涯故事 - 天下雜誌</title>
+        <link>https://example.com/career</link>
+        <pubDate>Mon, 21 Dec 2026 05:00:00 +0000</pubDate>
+      </item>
+      <item>
+        <title>股市進場關鍵！李鎮宇看聯準會利率與AI供應鏈 - 財訊</title>
+        <link>https://example.com/li-fresh</link>
+        <pubDate>Mon, 21 Dec 2026 06:00:00 +0000</pubDate>
+      </item>
+    </channel></rss>"""
+    # Lifestyle profile without market topic filtered out
+    assert parse_expert_rss_xml(sample_gnews_xml, "新聞", EXPERT_CONFIGS["you_tinghao"], start_dt, end_dt) == []
+    li_items = parse_expert_rss_xml(sample_gnews_xml, "新聞", EXPERT_CONFIGS["li_zhenyu"], start_dt, end_dt)
+    assert len(li_items) == 1
+    assert li_items[0]["source"] == "財訊"
+
+    expert_obs = {
+        "run_date": "2026-12-22",
+        "window_label": "自 12/21 08:00 起",
+        "experts": {
+            "li_zhenyu": {
+                "name": "李鎮宇", "role": "總經與利率估值", "icon": "🌐",
+                "has_update": False, "summary": "", "items": [],
+            },
+            "you_tinghao": {
+                "name": "游庭皓", "role": "景氣循環與盤勢", "icon": "🧭",
+                "has_update": True, "summary": "晶片禁令升級下外資休假，觀察內資封關動向。",
+                "items": [{"title": you_items[0]["title"], "source": "財經皓角 Podcast", "url": you_items[0]["url"], "published_at": you_items[0]["published_at"]}],
+            },
+        },
+    }
+    brief = build_expert_briefing_for_gemini(expert_obs)
+    assert brief is not None and "游庭皓" in brief["body"] and "李鎮宇" not in brief["body"]
+
+    report_data = {
+        "run_date": "2026-12-22",
+        "generated_at": "2026-12-22 08:30:00",
+        "watchlist_source": "local_yaml",
+        "gdrive_watchlist_url": "",
+        "local_dashboard_path": str(tmp_path / "dashboard.html"),
+        "email_top_n": 6,
+        "stats": {"tw_scanned": 1, "us_scanned": 1},
+        "macro": {
+            "sources": [],
+            "market_regime": {"rate_direction": "hawkish", "key_summary": "test"},
+            "theme_adjustments": [
+                {"theme": "defense_aerospace", "label": "國防軍工與航太", "direction": "tailwind", "score_delta": 8, "reason": "歐洲與台海國防預算升溫"}
+            ],
+            "upcoming_events": [],
+            "news_references": [
+                {"source": "BBC World", "title": "NATO defense spending rises amid tensions", "url": "https://example.com/nato", "pillar": "【國際地緣與美股】"}
+            ],
+            "expert_observations": expert_obs,
+        },
+        "executive_overview": "",
+        "watchlist": [], "tw_swing": [], "tw_core": [], "us_swing": [], "us_core": [],
+    }
+    outs = render_all_reports(report_data, tmp_path)
+    html = outs["dashboard"].read_text(encoding="utf-8")
+    md = outs["markdown"].read_text(encoding="utf-8")
+    assert "李鎮宇 ＆ 游庭皓 每日公開市場觀察" in html
+    assert "今日有更新" in html
+    assert "今日無更新" in html
+    assert "https://soundcloud.com/example/ep1" in html
+    assert "openThemeModal(0)" in html
+    assert "themeModal" in html
+    assert "https://example.com/nato" in html
+    assert "今日無更新" in md
+
 
 
 
