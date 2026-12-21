@@ -326,9 +326,26 @@
     }
     .theme-pick-row {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 6px 0; border-bottom: 1px solid rgba(51, 65, 85, 0.45); font-size: 0.8rem;
+      padding: 7px 6px; margin: 2px -6px; border-radius: 7px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45); font-size: 0.8rem;
+      cursor: pointer; transition: background 0.14s;
     }
-    .theme-pick-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .theme-pick-row:hover, .theme-pick-row:active { background: rgba(56, 189, 248, 0.11); }
+    .theme-pick-row:last-child { border-bottom: none; }
+    .pick-metrics-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+      font-size: 0.72rem; color: var(--muted); margin-top: 3px;
+    }
+    .pick-m-chip {
+      padding: 1px 5px; border-radius: 5px; background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(71, 85, 105, 0.65); color: #cbd5e1;
+      transition: border-color 0.14s, color 0.14s;
+    }
+    .pick-m-chip:hover { border-color: var(--accent); color: #e0f2fe; }
+    .pick-m-chip-fm {
+      border-color: rgba(244, 114, 182, 0.45); color: #f9a8d4;
+      background: rgba(244, 114, 182, 0.12);
+    }
     .theme-pick-tag {
       font-size: 0.66rem; font-weight: 700; padding: 1px 5px; border-radius: 4px;
       margin-left: 4px; vertical-align: middle;
@@ -850,6 +867,16 @@
       }
     });
   });
+  // Also register all per-theme recommended TW/US stocks (including extra-attention picks outside Top 12)
+  ((REPORT_DATA.macro_card_links && REPORT_DATA.macro_card_links.theme_items) || []).forEach(th => {
+    ['tw_picks', 'us_picks'].forEach(k => {
+      (th[k] || []).forEach(p => {
+        if (p && p.ticker && !STOCK_BY_TICKER[p.ticker]) {
+          STOCK_BY_TICKER[p.ticker] = p;
+        }
+      });
+    });
+  });
 
   function scoreClass(v) {
     if (v >= 72) return 'sc-high';
@@ -904,6 +931,8 @@
     if (e.key === 'Escape') {
       if (document.getElementById('trendModal').classList.contains('open')) {
         closeTrendModal();
+      } else if (document.getElementById('themeModal').classList.contains('open')) {
+        closeThemeModal();
       } else {
         closeMastersModal();
       }
@@ -1008,9 +1037,10 @@
     const pickHeader = isUp
       ? '🎯 順風主題・推薦額外關注台美個股'
       : '⚠️ 逆風主題・受影響族群抗震／警戒觀察個股';
-    const pickNote = th.pick_note || (isUp
+    const pickNote = (th.pick_note || (isUp
       ? '依全市場量化掃描篩出分數達標之受惠標的，點擊名稱開啟 TradingView 技術圖。'
-      : '逆風主題無積極買進推薦；以下為受影響族群中抗震評分較佳之代表標的，供風險控管觀察。');
+      : '逆風主題無積極買進推薦；以下為受影響族群中抗震評分較佳之代表標的，供風險控管觀察。'))
+      + ' 點擊卡片或分數可開啟四大面向＋四專家歷史折線圖 📈。';
 
     const renderPickCol = (flag, title, list) => {
       if (!list.length) {
@@ -1030,11 +1060,22 @@
             const statusTag = p.in_top_list
               ? '<span class="theme-pick-tag tag-listed">今日上榜</span>'
               : '<span class="theme-pick-tag tag-extra">額外關注</span>';
+            const safeTicker = escapeHtml(p.ticker).replace(/'/g, "\\'");
+            const fmObj = p.four_masters || (STOCK_BY_TICKER[p.ticker] && STOCK_BY_TICKER[p.ticker].four_masters);
+            const fmConf = fmObj && fmObj.swing_confidence_pct != null ? Number(fmObj.swing_confidence_pct) : null;
+            const fmChipHtml = fmConf !== null
+              ? `<span class="pick-m-chip pick-m-chip-fm" onclick="event.stopPropagation(); openTrendModal('${safeTicker}', 'fm_sw')" title="點擊查看四專家信心度與巴/李/鎮/游折線圖">🧠 ${fmConf.toFixed(0)}%</span>`
+              : '';
             return `
-              <div class="theme-pick-row">
+              <div class="theme-pick-row" onclick="openTrendModal('${safeTicker}', 'swing')" title="點擊查看 ${escapeHtml(p.code)} ${escapeHtml(p.name)} 四大面向與四專家每日折線圖">
                 <div>
-                  <a class="ticker-link" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(p.code)}</strong> ${escapeHtml(p.name)}<span class="ext-ico">↗</span></a>${statusTag}
-                  <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">短波 ${Number(p.swing_score || 0).toFixed(1)} ｜ 核心 ${Number(p.core_score || 0).toFixed(1)}</div>
+                  <a class="ticker-link" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 TradingView 報價圖"><strong>${escapeHtml(p.code)}</strong> ${escapeHtml(p.name)}<span class="ext-ico">↗</span></a>${statusTag}
+                  <div class="pick-metrics-row">
+                    <span class="pick-m-chip" onclick="event.stopPropagation(); openTrendModal('${safeTicker}', 'swing')" title="點擊查看短波綜合分折線圖">短波 ${Number(p.swing_score || 0).toFixed(1)}</span>
+                    <span class="pick-m-chip" onclick="event.stopPropagation(); openTrendModal('${safeTicker}', 'core')" title="點擊查看長波核心分折線圖">核心 ${Number(p.core_score || 0).toFixed(1)}</span>
+                    ${fmChipHtml}
+                    <span style="color:#7dd3fc;">📈</span>
+                  </div>
                 </div>
                 <div style="text-align:right;white-space:nowrap;">
                   <div style="font-weight:700;">${p.close}</div>
@@ -1089,14 +1130,6 @@
   function closeThemeModal() {
     document.getElementById('themeModal').classList.remove('open');
   }
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeTrendModal();
-      closeThemeModal();
-      closeMastersModal();
-    }
-  });
 
   function renderSvgLineChart(points, meta) {
     const W = 640, H = 220, padL = 46, padR = 24, padT = 22, padB = 34;
