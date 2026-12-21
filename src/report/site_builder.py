@@ -1,16 +1,20 @@
-"""Build a deploy-ready static web site (`site/`) for mobile PWA access (Cloudflare / GitHub Pages)."""
+"""Build a deploy-ready static web site (`site/`) and accumulated `score_history.json`."""
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 import shutil
 from pathlib import Path
+from typing import Any
 
+logger = logging.getLogger("report.site_builder")
 
 MANIFEST_JSON = {
     "name": "AI 台美股雙軌選股日報",
     "short_name": "AI選股日報",
-    "description": "結合 Gmail 每日三報與技術、籌碼、基本面雙軌分析的台美股互動選股儀表板",
+    "description": "結合新聞宏觀與技術、籌碼、基本面及四專家心法的台美股互動選股儀表板",
     "start_url": "./",
     "display": "standalone",
     "background_color": "#0b1120",
@@ -35,6 +39,8 @@ ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 </svg>
 """
 
+_REPORT_DATA_RE = re.compile(r"const\s+REPORT_DATA\s*=\s*(\{.*?\});\s*\n", re.DOTALL)
+
 
 def collect_available_dates(reports_root: Path) -> list[str]:
     """Return sorted descending list of YYYY-MM-DD report folders that contain dashboard.html."""
@@ -48,8 +54,164 @@ def collect_available_dates(reports_root: Path) -> list[str]:
     return sorted(dates, reverse=True)
 
 
-def build_static_site(reports_root: Path, site_dir: Path) -> dict[str, Path | list[str]]:
-    """Copy latest and historical dashboards into `site/` with Android PWA manifest."""
+def _extract_report_data_from_html(html_path: Path) -> dict[str, Any] | None:
+    """Backfill embedded REPORT_DATA JSON from an archived dashboard HTML file."""
+    if not html_path.exists():
+        return None
+    try:
+        text = html_path.read_text(encoding="utf-8", errors="ignore")
+        m = _REPORT_DATA_RE.search(text)
+        if not m:
+            return None
+        return json.loads(m.group(1))
+    except Exception:
+        return None
+
+
+def _snapshot_from_stock(run_date: str, s: dict[str, Any]) -> dict[str, Any]:
+    sc = s.get("scores") or {}
+    tech = s.get("technical") or {}
+    fm = s.get("four_masters") or {}
+    fm_sc = fm.get("scores") or {}
+    rec: dict[str, Any] = {
+        "d": run_date,
+        "close": tech.get("close"),
+        "swing": s.get("swing_score"),
+        "core": s.get("core_score"),
+        "sw_tech": sc.get("swing_tech"),
+        "co_tech": sc.get("core_tech"),
+        "chips": sc.get("chips"),
+        "fund": sc.get("fundamental"),
+        "mac_sw": sc.get("macro_swing"),
+        "mac_co": sc.get("macro_core"),
+    }
+    if fm_sc:
+        rec["fm_sw"] = fm.get("swing_confidence_pct")
+        rec["fm_co"] = fm.get("core_confidence_pct")
+        rec["b"] = fm_sc.get("buffett")
+        rec["l"] = fm_sc.get("livermore")
+        rec["z"] = fm_sc.get("li_zhenyu")
+        rec["y"] = fm_sc.get("you_tinghao")
+    return rec
+
+
+def _ingest_report_data_into_history(
+    stocks_map: dict[str, dict[str, Any]], report_data: dict[str, Any]
+) -> None:
+    run_date = str(report_data.get("run_date") or "").strip()
+    if len(run_date) != 10:
+        return
+    for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
+        for s in report_data.get(bucket) or []:
+            ticker = str(s.get("ticker") or "").strip()
+            if not ticker:
+                continue
+            entry = stocks_map.setdefault(
+                ticker,
+                {
+                    "code": s.get("code", ticker.split(".")[0]),
+                    "name": s.get("name", ticker),
+                    "market": s.get("market", "US"),
+                    "by_date": {},
+                },
+            )
+            if s.get("name"):
+                entry["name"] = s["name"]
+            snap = _snapshot_from_stock(run_date, s)
+            prev = entry["by_date"].get(run_date)
+            # Prefer record that includes four_masters if both exist for the same day
+            if prev is None or ("b" in snap and "b" not in prev) or True:
+                if prev and "b" in prev and "b" not in snap:
+                    snap.update({k: prev[k] for k in ("fm_sw", "fm_co", "b", "l", "z", "y") if k in prev})
+                entry["by_date"][run_date] = snap
+
+
+def build_score_history(
+    reports_root: Path,
+    site_dir: Path,
+    existing_site_dir: Path | None = None,
+    max_days: int = 60,
+) -> Path:
+    """Build & persist `site/score_history.json`, preserving prior history & backfilling archived HTMLs."""
+    stocks_map: dict[str, dict[str, Any]] = {}
+
+    # 1. Load previously accumulated score_history.json if available
+    for candidate in filter(None, [existing_site_dir / "score_history.json" if existing_site_dir else None, site_dir / "score_history.json"]):
+        if candidate.exists():
+            try:
+                old = json.loads(candidate.read_text(encoding="utf-8"))
+                for ticker, info in (old.get("stocks") or {}).items():
+                    by_d = {r["d"]: r for r in (info.get("records") or []) if r.get("d")}
+                    stocks_map[ticker] = {
+                        "code": info.get("code", ticker.split(".")[0]),
+                        "name": info.get("name", ticker),
+                        "market": info.get("market", "US"),
+                        "by_date": by_d,
+                    }
+                break
+            except Exception as exc:
+                logger.warning("Could not read prior score_history.json: %s", exc)
+
+    # 2. Backfill from archived HTMLs in existing_site_dir and reports_root (oldest -> newest)
+    dated_sources: dict[str, Path] = {}
+    if existing_site_dir and existing_site_dir.exists():
+        for p in existing_site_dir.iterdir():
+            if p.is_dir() and len(p.name) == 10 and (p / "index.html").exists():
+                dated_sources[p.name] = p / "index.html"
+    if reports_root.exists():
+        for p in reports_root.iterdir():
+            if p.is_dir() and len(p.name) == 10:
+                if (p / "selection_data.json").exists():
+                    dated_sources[p.name] = p / "selection_data.json"
+                elif (p / "dashboard.html").exists():
+                    dated_sources[p.name] = p / "dashboard.html"
+
+    for d in sorted(dated_sources.keys()):
+        src = dated_sources[d]
+        payload = None
+        if src.suffix == ".json":
+            try:
+                payload = json.loads(src.read_text(encoding="utf-8"))
+            except Exception:
+                payload = None
+        else:
+            payload = _extract_report_data_from_html(src)
+        if payload:
+            _ingest_report_data_into_history(stocks_map, payload)
+
+    # 3. Serialize compactly (trimmed to last `max_days` dates per stock)
+    out_stocks: dict[str, Any] = {}
+    all_dates: set[str] = set()
+    for ticker, info in sorted(stocks_map.items()):
+        recs = [info["by_date"][d] for d in sorted(info["by_date"].keys())[-max_days:]]
+        if not recs:
+            continue
+        for r in recs:
+            all_dates.add(r["d"])
+        out_stocks[ticker] = {
+            "code": info["code"],
+            "name": info["name"],
+            "market": info["market"],
+            "records": recs,
+        }
+
+    history_payload = {
+        "dates": sorted(all_dates),
+        "stock_count": len(out_stocks),
+        "stocks": out_stocks,
+    }
+    out_path = site_dir / "score_history.json"
+    out_path.write_text(json.dumps(history_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    logger.info("score_history.json built: %d stocks across %d dates", len(out_stocks), len(all_dates))
+    return out_path
+
+
+def build_static_site(
+    reports_root: Path,
+    site_dir: Path,
+    existing_site_dir: Path | None = None,
+) -> dict[str, Path | list[str]]:
+    """Copy latest and historical dashboards into `site/` with Android PWA manifest & score history."""
     site_dir.mkdir(parents=True, exist_ok=True)
     dates = collect_available_dates(reports_root)
 
@@ -72,4 +234,6 @@ def build_static_site(reports_root: Path, site_dir: Path) -> dict[str, Path | li
     if dates:
         shutil.copy2(reports_root / dates[0] / "dashboard.html", latest_index)
 
-    return {"site_dir": site_dir, "index": latest_index, "dates": dates}
+    history_path = build_score_history(reports_root, site_dir, existing_site_dir=existing_site_dir)
+
+    return {"site_dir": site_dir, "index": latest_index, "dates": dates, "score_history": history_path}
