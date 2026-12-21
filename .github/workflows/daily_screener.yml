@@ -2,8 +2,8 @@ name: Daily TW/US Stock Screener
 
 on:
   schedule:
-    # 23:37 UTC Sun-Thu = 07:37 Asia/Taipei Mon-Fri (avoids 00:00 UTC peak queue congestion)
-    - cron: '37 23 * * 0-4'
+    # 00:47 UTC Mon-Fri = 08:47 Asia/Taipei Mon-Fri (fallback only; auto-skips if 08:30 cron-job.org already ran)
+    - cron: '47 0 * * 1-5'
   workflow_dispatch:
     inputs:
       skip_if_done:
