@@ -229,6 +229,59 @@
       border-radius: 10px; padding: 11px 14px; font-size: 0.87rem; color: #e0e7ff;
     }
 
+    /* Clickable metric -> Trend Line Chart */
+    .metric-click {
+      cursor: pointer; border-bottom: 1px dotted rgba(56, 189, 248, 0.6);
+      border-radius: 4px; padding: 1px 4px; transition: background 0.15s, color 0.15s;
+    }
+    .metric-click:hover, .metric-click:active {
+      background: rgba(56, 189, 248, 0.18); color: #7dd3fc;
+    }
+    .pill.metric-click { border: 1px solid var(--border); padding: 3px 8px; border-radius: 8px; }
+    .pill.metric-click:hover { border-color: var(--accent); }
+    .master-card.clickable { cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+    .master-card.clickable:hover { border-color: var(--accent); background: #162033; }
+    .trend-hint { font-size: 0.7rem; color: var(--accent); margin-left: 6px; opacity: 0.85; }
+
+    /* External reference list inside stock detail & modal */
+    .ref-section {
+      margin-top: 10px; padding-top: 9px; border-top: 1px dashed rgba(148, 163, 184, 0.22);
+    }
+    .ref-title { font-size: 0.78rem; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
+    .ref-list { display: flex; flex-direction: column; gap: 5px; }
+    .ref-item {
+      display: flex; align-items: baseline; gap: 6px; font-size: 0.79rem;
+      color: #cbd5e1; text-decoration: none; padding: 3px 6px; border-radius: 6px;
+      background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(51, 65, 85, 0.55);
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .ref-item:hover, .ref-item:active { border-color: var(--accent); color: #e0f2fe; }
+    .ref-cat {
+      flex-shrink: 0; font-size: 0.69rem; font-weight: 700; padding: 1px 6px;
+      border-radius: 4px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc;
+    }
+    .ref-cat-news { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+
+    /* Trend Chart Modal (stacks above Four Masters modal) */
+    #trendModal { z-index: 1100; }
+    .metric-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 10px; }
+    .m-pill-btn {
+      padding: 4px 9px; border-radius: 7px; font-size: 0.76rem; font-weight: 600;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer;
+    }
+    .m-pill-btn.active { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+    .chart-shell {
+      background: #0b1120; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 10px 8px; margin-bottom: 12px;
+    }
+    .trend-summary-row {
+      display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+      gap: 8px; margin-bottom: 8px; font-size: 0.85rem;
+    }
+    .trend-mini-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .trend-mini-table th, .trend-mini-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .trend-mini-table th { background: var(--surface-2); color: var(--muted); font-weight: 600; cursor: default; }
+
     .disclaimer {
       margin-top: 24px; padding: 12px 14px; border-radius: 10px;
       background: rgba(148,163,184,0.07); color: var(--muted); font-size: 0.78rem;
@@ -375,12 +428,12 @@
         </div>
       </div>
       <div class="score-pills">
-        <div class="pill">短線 <strong>{{ s.swing_score }}</strong></div>
-        <div class="pill">核心 <strong>{{ s.core_score }}</strong></div>
-        <div class="pill">技 {{ s.scores.swing_tech }}</div>
-        <div class="pill">籌 {{ s.scores.chips }}</div>
-        <div class="pill">基 {{ s.scores.fundamental }}</div>
-        <div class="pill">宏 {{ '%+.0f'|format(s.scores.macro_swing) }}</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'swing')" title="點擊查看短線總分每日趨勢">短線 <strong>{{ s.swing_score }}</strong> 📈</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'core')" title="點擊查看長波核心分每日趨勢">核心 <strong>{{ s.core_score }}</strong> 📈</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'sw_tech')" title="點擊查看技術面每日趨勢">技 {{ s.scores.swing_tech }}</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'chips')" title="點擊查看籌碼面每日趨勢">籌 {{ s.scores.chips }}</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'fund')" title="點擊查看基本面每日趨勢">基 {{ s.scores.fundamental }}</div>
+        <div class="pill metric-click" onclick="openTrendModal('{{ s.ticker }}', 'mac_sw')" title="點擊查看宏觀分每日趨勢">宏 {{ '%+.0f'|format(s.scores.macro_swing) }}</div>
       </div>
       <div style="font-size: 0.81rem; color: #cbd5e1; margin: 5px 0;">
         支撐 <strong>{{ s.technical.support }}</strong> ｜ 壓力 <strong>{{ s.technical.resistance }}</strong> ｜ 停損參考 {{ s.technical.stop_ref }} ｜ RSI {{ s.technical.rsi14 }}
@@ -404,12 +457,25 @@
         {% endif %}
       </div>
       {% endif %}
+      {% if s.reference_links %}
+      <div class="ref-section">
+        <div class="ref-title">🔗 外部參考資訊依據</div>
+        <div class="ref-list">
+          {% for ref in s.reference_links[:4] %}
+          <a class="ref-item" href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">
+            <span class="ref-cat {{ 'ref-cat-news' if '新聞' in ref.category else '' }}">{{ ref.category }}</span>
+            <span>{{ ref.label }} ↗</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
     </div>
     {% endfor %}
   </div>
 
   <div class="section-title" style="justify-content: space-between; flex-wrap: wrap;">
-    <span>📈 雙軌選股精選清單（點名稱看報價圖 ↗｜點 🧠 看四專家價位預判）</span>
+    <span>📈 雙軌選股精選清單（點名稱看報價 ↗｜點分數看每日折線圖 📈｜點空白展開詳情）</span>
     <div class="view-switch">
       <button id="viewQuantBtn" class="view-btn active" type="button" onclick="switchViewMode('quant')">📊 量化四維清單</button>
       <button id="viewMastersBtn" class="view-btn" type="button" onclick="switchViewMode('masters')">🧠 四專家策略總表 (Top 10)</button>
@@ -501,6 +567,21 @@
     </div>
   </div>
 
+  <!-- Historical Metric Trend Line Chart Modal -->
+  <div id="trendModal" class="modal-backdrop" onclick="if(event.target===this) closeTrendModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" style="max-width:740px;">
+      <div class="modal-head">
+        <div>
+          <div id="trendTitle" style="font-size:1.1rem;font-weight:800;"></div>
+          <div id="trendSub" style="font-size:0.8rem;color:var(--muted);margin-top:3px;">點選下方任一指標可即時切換每日變化趨勢折線圖</div>
+        </div>
+        <button class="modal-close" type="button" onclick="closeTrendModal()" aria-label="關閉">✕</button>
+      </div>
+      <div id="trendMetricTabs" class="metric-tabs"></div>
+      <div id="trendBody"></div>
+    </div>
+  </div>
+
   <div class="disclaimer">
     免責聲明：本報表由量化引擎結合公開金融資料（TWSE/TPEX OpenAPI、FinMind、yfinance）與個人每日新聞簡報彙整，僅供研究初篩輔助，不構成任何投資建議。
   </div>
@@ -514,6 +595,27 @@
   let sortAsc = false;
   let activeModalStock = null;
   let activeModalTrack = 'swing';
+  let activeTrendTicker = null;
+  let activeTrendMetric = 'swing';
+  let SCORE_HISTORY = null;
+
+  const METRIC_META = {
+    swing:  { label: '短波綜合分', group: '四大面向', min: 0, max: 100, unit: '', color: '#38bdf8' },
+    core:   { label: '長波核心分', group: '四大面向', min: 0, max: 100, unit: '', color: '#818cf8' },
+    sw_tech:{ label: '技術面(短)', group: '四大面向', min: 0, max: 100, unit: '', color: '#22d3ee' },
+    co_tech:{ label: '技術面(長)', group: '四大面向', min: 0, max: 100, unit: '', color: '#06b6d4' },
+    chips:  { label: '籌碼面',     group: '四大面向', min: 0, max: 100, unit: '', color: '#34d399' },
+    fund:   { label: '基本面',     group: '四大面向', min: 0, max: 100, unit: '', color: '#a78bfa' },
+    mac_sw: { label: '宏觀分(短)', group: '四大面向', min: -15, max: 15, unit: '', color: '#f59e0b' },
+    mac_co: { label: '宏觀分(長)', group: '四大面向', min: -15, max: 15, unit: '', color: '#fbbf24' },
+    fm_sw:  { label: '四專家(短)%', group: '四專家', min: 0, max: 100, unit: '%', color: '#f472b6' },
+    fm_co:  { label: '四專家(長)%', group: '四專家', min: 0, max: 100, unit: '%', color: '#e879f9' },
+    b:      { label: '巴菲特',     group: '四專家', min: 1, max: 5, unit: '分', color: '#fbbf24' },
+    l:      { label: '李佛摩',     group: '四專家', min: 1, max: 5, unit: '分', color: '#38bdf8' },
+    z:      { label: '李鎮宇',     group: '四專家', min: 1, max: 5, unit: '分', color: '#818cf8' },
+    y:      { label: '游庭皓',     group: '四專家', min: 1, max: 5, unit: '分', color: '#4ade80' },
+    close:  { label: '收盤價',     group: '價位',   min: null, max: null, unit: '', color: '#f8fafc' },
+  };
 
   const STOCK_BY_TICKER = {};
   ['watchlist', 'tw_swing', 'tw_core', 'us_swing', 'us_core'].forEach(b => {
@@ -574,8 +676,212 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMastersModal();
+    if (e.key === 'Escape') {
+      if (document.getElementById('trendModal').classList.contains('open')) {
+        closeTrendModal();
+      } else {
+        closeMastersModal();
+      }
+    }
   });
+
+  function renderReferencesHtml(s) {
+    const refs = s.reference_links || [];
+    if (!refs.length) return '';
+    return `
+      <div class="ref-section">
+        <div class="ref-title">🔗 選股依據與外部參考資訊</div>
+        <div class="ref-list">
+          ${refs.map(r => `
+            <a class="ref-item" href="${r.url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
+              <span class="ref-cat ${String(r.category || '').includes('新聞') ? 'ref-cat-news' : ''}">${r.category}</span>
+              <span>${r.label} ↗</span>
+            </a>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function getStockHistoryRecords(ticker) {
+    if (SCORE_HISTORY && SCORE_HISTORY.stocks && SCORE_HISTORY.stocks[ticker]) {
+      return SCORE_HISTORY.stocks[ticker].records || [];
+    }
+    const s = STOCK_BY_TICKER[ticker];
+    if (!s) return [];
+    const sc = s.scores || {};
+    const fm = s.four_masters || {};
+    const fmSc = fm.scores || {};
+    const rec = {
+      d: REPORT_DATA.run_date,
+      close: s.technical ? s.technical.close : null,
+      swing: s.swing_score,
+      core: s.core_score,
+      sw_tech: sc.swing_tech,
+      co_tech: sc.core_tech,
+      chips: sc.chips,
+      fund: sc.fundamental,
+      mac_sw: sc.macro_swing,
+      mac_co: sc.macro_core,
+    };
+    if (fmSc.buffett != null) {
+      rec.fm_sw = fm.swing_confidence_pct;
+      rec.fm_co = fm.core_confidence_pct;
+      rec.b = fmSc.buffett;
+      rec.l = fmSc.livermore;
+      rec.z = fmSc.li_zhenyu;
+      rec.y = fmSc.you_tinghao;
+    }
+    return [rec];
+  }
+
+  function openTrendModal(ticker, metricKey) {
+    const s = STOCK_BY_TICKER[ticker];
+    if (!s) return;
+    activeTrendTicker = ticker;
+    activeTrendMetric = METRIC_META[metricKey] ? metricKey : 'swing';
+    document.getElementById('trendTitle').innerHTML = `📈 ${s.code} ${s.name} — 歷史每日趨勢折線圖`;
+    renderTrendModal();
+    document.getElementById('trendModal').classList.add('open');
+  }
+
+  function setTrendMetric(metricKey) {
+    activeTrendMetric = metricKey;
+    renderTrendModal();
+  }
+
+  function closeTrendModal() {
+    document.getElementById('trendModal').classList.remove('open');
+  }
+
+  function renderSvgLineChart(points, meta) {
+    const W = 640, H = 220, padL = 46, padR = 24, padT = 22, padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const vals = points.map(p => p.val);
+    let yMin = meta.min != null ? meta.min : Math.min(...vals);
+    let yMax = meta.max != null ? meta.max : Math.max(...vals);
+    if (yMin === yMax) { yMin -= 1; yMax += 1; }
+    else if (meta.min == null) {
+      const span = yMax - yMin;
+      yMin = yMin - span * 0.12;
+      yMax = yMax + span * 0.12;
+    }
+
+    const xOf = (i) => points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+    const yOf = (v) => padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+
+    const gridSteps = 4;
+    let gridHtml = '';
+    for (let g = 0; g <= gridSteps; g++) {
+      const v = yMin + ((yMax - yMin) * g) / gridSteps;
+      const y = yOf(v);
+      const lbl = Math.abs(v) >= 100 ? v.toFixed(0) : (Number.isInteger(v) ? String(v) : v.toFixed(1));
+      gridHtml += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3,3"/>`;
+      gridHtml += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11">${lbl}</text>`;
+    }
+
+    const coords = points.map((p, i) => ({ x: xOf(i), y: yOf(p.val), ...p }));
+    const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    const areaPath = coords.length > 1
+      ? `M ${coords[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} ` +
+        coords.map(c => `L ${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ') +
+        ` L ${coords[coords.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`
+      : '';
+
+    const stepX = Math.max(1, Math.ceil(coords.length / 7));
+    let dotsHtml = '';
+    let xLabelsHtml = '';
+    coords.forEach((c, i) => {
+      const valTxt = Number.isInteger(c.val) ? String(c.val) : c.val.toFixed(1);
+      dotsHtml += `
+        <g>
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="${meta.color}" stroke="#0b1120" stroke-width="2">
+            <title>${c.d}｜${meta.label}: ${valTxt}${meta.unit}${c.close != null ? '｜收盤: ' + c.close : ''}</title>
+          </circle>
+          ${coords.length <= 12 ? `<text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-weight="700">${valTxt}</text>` : ''}
+        </g>
+      `;
+      if (i % stepX === 0 || i === coords.length - 1) {
+        xLabelsHtml += `<text x="${c.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${c.d.slice(5)}</text>`;
+      }
+    });
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="${meta.label}趨勢折線圖">
+        <defs>
+          <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${meta.color}" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="${meta.color}" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        ${gridHtml}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#trendGrad)"/>` : ''}
+        ${coords.length > 1 ? `<polyline fill="none" stroke="${meta.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}"/>` : ''}
+        ${dotsHtml}
+        ${xLabelsHtml}
+      </svg>
+    `;
+  }
+
+  function renderTrendModal() {
+    const records = getStockHistoryRecords(activeTrendTicker);
+    const meta = METRIC_META[activeTrendMetric] || METRIC_META.swing;
+
+    // Render metric selector pills
+    const keys = Object.keys(METRIC_META);
+    document.getElementById('trendMetricTabs').innerHTML = keys.map(k =>
+      `<button class="m-pill-btn ${k === activeTrendMetric ? 'active' : ''}" type="button" onclick="setTrendMetric('${k}')">${METRIC_META[k].label}</button>`
+    ).join('');
+
+    const points = records
+      .filter(r => r[activeTrendMetric] !== null && r[activeTrendMetric] !== undefined)
+      .map(r => ({ d: r.d, val: Number(r[activeTrendMetric]), close: r.close }));
+
+    if (!points.length) {
+      document.getElementById('trendBody').innerHTML =
+        `<div class="card" style="text-align:center;color:var(--muted);padding:24px;">目前尚無「${meta.label}」的歷史紀錄（四專家指標自 2026-12-16 起開始累積，每日 08:30 自動紀錄）。</div>`;
+      return;
+    }
+
+    const latest = points[points.length - 1];
+    const prev = points.length >= 2 ? points[points.length - 2] : null;
+    const diff = prev ? (latest.val - prev.val) : null;
+    const diffHtml = diff === null
+      ? '<span style="color:var(--muted);font-size:0.8rem;">（目前累積 1 日，後續每日自動繪製趨勢）</span>'
+      : `<span class="${diff >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${diff >= 0 ? '+' : ''}${diff.toFixed(1)}${meta.unit} ${diff > 0 ? '▲' : (diff < 0 ? '▼' : '—')} (較前日)</span>`;
+
+    const recentDesc = [...points].reverse().slice(0, 12);
+    const rowsHtml = recentDesc.map((p, idx) => {
+      const older = recentDesc[idx + 1];
+      const dlt = older ? (p.val - older.val) : null;
+      const dltStr = dlt === null ? '—' : `<span class="${dlt >= 0 ? 'pos' : 'neg'}">${dlt >= 0 ? '+' : ''}${dlt.toFixed(1)}</span>`;
+      return `
+        <tr>
+          <td>${p.d}</td>
+          <td class="num" style="font-weight:700;color:${meta.color};">${p.val.toFixed(1)}${meta.unit}</td>
+          <td class="num">${dltStr}</td>
+          <td class="num">${p.close != null ? p.close : '—'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    document.getElementById('trendBody').innerHTML = `
+      <div class="chart-shell">
+        <div class="trend-summary-row">
+          <div><strong style="color:${meta.color};">${meta.label}</strong> 最新 (${latest.d})：<strong>${latest.val.toFixed(1)}${meta.unit}</strong> ${diffHtml}</div>
+          <div style="font-size:0.77rem;color:var(--muted);">共累積 ${points.length} 個交易日</div>
+        </div>
+        ${renderSvgLineChart(points, meta)}
+      </div>
+      <div style="max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;">
+        <table class="trend-mini-table">
+          <thead><tr><th>日期</th><th class="num">${meta.label}</th><th class="num">日變化</th><th class="num">當日收盤價</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
 
   function renderModalContent() {
     const s = activeModalStock;
@@ -595,14 +901,15 @@
       `<a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer">${s.code} ${s.name}<span class="ext-ico">↗</span></a> <span class="badge badge-info">${s.sector}</span> <span class="badge badge-warn">${fm.stage_tag}</span>`;
     document.getElementById('modalSub').innerHTML =
       `目前參考價：<strong>${s.technical.close}</strong> (<span class="${chg >= 0 ? 'pos' : 'neg'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>) ｜ 游庭皓建議總體水位：<strong>${fm.allocation_hint}</strong>`;
+    const confMetricKey = isSwing ? 'fm_sw' : 'fm_co';
     document.getElementById('modalConfBadge').innerHTML =
-      `綜合信心度：<span class="score-chip ${scoreClass(conf)}">${conf.toFixed(1)}%</span>`;
+      `綜合信心度：<span class="score-chip ${scoreClass(conf)} metric-click" onclick="openTrendModal('${s.ticker}', '${confMetricKey}')" title="點擊查看四專家綜合信心度每日折線圖">${conf.toFixed(1)}% 📈</span>`;
 
     const mastersList = [
-      { key: 'buffett', name: '🏛️ 巴菲特（價值與護城河）', weight: isSwing ? '10%' : '35%', val: sc.buffett, desc: fm.details.buffett },
-      { key: 'livermore', name: '⚡ 李佛摩（順勢突破與關鍵點）', weight: isSwing ? '45%' : '15%', val: sc.livermore, desc: fm.details.livermore },
-      { key: 'li_zhenyu', name: '🌐 李鎮宇（總經與利率估值）', weight: isSwing ? '20%' : '30%', val: sc.li_zhenyu, desc: fm.details.li_zhenyu },
-      { key: 'you_tinghao', name: '🧭 游庭皓（景氣循環與水位）', weight: isSwing ? '25%' : '20%', val: sc.you_tinghao, desc: fm.details.you_tinghao },
+      { key: 'b', name: '🏛️ 巴菲特（價值與護城河）', weight: isSwing ? '10%' : '35%', val: sc.buffett, desc: fm.details.buffett },
+      { key: 'l', name: '⚡ 李佛摩（順勢突破與關鍵點）', weight: isSwing ? '45%' : '15%', val: sc.livermore, desc: fm.details.livermore },
+      { key: 'z', name: '🌐 李鎮宇（總經與利率估值）', weight: isSwing ? '20%' : '30%', val: sc.li_zhenyu, desc: fm.details.li_zhenyu },
+      { key: 'y', name: '🧭 游庭皓（景氣循環與水位）', weight: isSwing ? '25%' : '20%', val: sc.you_tinghao, desc: fm.details.you_tinghao },
     ];
 
     document.getElementById('modalBody').innerHTML = `
@@ -623,10 +930,10 @@
 
       <div class="masters-grid">
         ${mastersList.map(m => `
-          <div class="master-card">
+          <div class="master-card clickable" onclick="openTrendModal('${s.ticker}', '${m.key}')" title="點擊查看 ${m.name} 過去每日分數折線圖">
             <div class="master-head">
               <span class="master-name">${m.name} <span style="font-size:0.74rem;color:var(--muted);">(${m.weight})</span></span>
-              <span class="master-score">${formatStars(m.val)}</span>
+              <span class="master-score">${formatStars(m.val)}<span class="trend-hint">📈</span></span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${(m.val/5)*100}%"></div></div>
             <div class="master-desc">${m.desc}</div>
@@ -637,6 +944,8 @@
       <div class="oneliner-box">
         <strong>💬 四專家一句話綜合點評：</strong>${fm.one_liner}
       </div>
+
+      ${renderReferencesHtml(s)}
 
       <div class="ext-links" style="margin-top:12px;">
         <a class="ext-btn" href="${links.chart}" target="_blank" rel="noopener noreferrer">📈 TradingView 互動K線 ↗</a>
@@ -799,18 +1108,23 @@
         </div>
       `;
 
+      const techMetric = trackKey === 'swing' ? 'sw_tech' : 'co_tech';
+      const macMetric = trackKey === 'swing' ? 'mac_sw' : 'mac_co';
+      const fmMetric = trackKey === 'swing' ? 'fm_sw' : 'fm_co';
+      const refsHtml = renderReferencesHtml(s);
+
       tblHtml += `
         <tr class="main-row" onclick="toggleDetail('${detailId}')">
           <td>${idx + 1}</td>
           <td><a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="開新分頁查看 ${links.primaryLabel} 即時報價與技術圖"><strong>${s.code}</strong> ${s.name}<span class="ext-ico">↗</span></a>${s.is_watchlist ? ' ⭐' : ''}</td>
           <td style="color:var(--muted)">${s.sector}</td>
-          <td class="num">${s.technical.close} <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%)</span></td>
-          <td class="num"><span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span></td>
-          <td class="num">${fmBtnHtml}${fm ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${fmMini}</div>` : ''}</td>
-          <td class="num">${tc.toFixed(1)}</td>
-          <td class="num">${s.scores.chips.toFixed(1)}</td>
-          <td class="num">${s.scores.fundamental.toFixed(1)}</td>
-          <td class="num ${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</td>
+          <td class="num"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', 'close')" title="點擊查看收盤價趨勢">${s.technical.close}</span> <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%)</span></td>
+          <td class="num"><span class="score-chip ${scoreClass(sc)} metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${trackKey}')" title="點擊查看綜合分每日折線圖">${sc.toFixed(1)}</span></td>
+          <td class="num">${fmBtnHtml}${fm ? `<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${fmMetric}')" title="點擊查看四專家信心度折線圖">${fmMini} 📈</span></div>` : ''}</td>
+          <td class="num"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${techMetric}')" title="點擊查看技術面每日折線圖">${tc.toFixed(1)}</span></td>
+          <td class="num"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', 'chips')" title="點擊查看籌碼面每日折線圖">${s.scores.chips.toFixed(1)}</span></td>
+          <td class="num"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', 'fund')" title="點擊查看基本面每日折線圖">${s.scores.fundamental.toFixed(1)}</span></td>
+          <td class="num ${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}"><span class="metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${macMetric}')" title="點擊查看宏觀分每日折線圖">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</span></td>
           <td class="num">${s.technical.support} / ${s.technical.resistance}</td>
           <td style="max-width:300px;font-size:0.82rem;color:#cbd5e1;">${briefText}${fullText.length > 76 ? '…' : ''}</td>
         </tr>
@@ -818,10 +1132,10 @@
           <td colspan="12">
             <div class="detail-grid">
               <div>
-                <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">四維評分結構</div>
-                <div class="bar-row"><div class="bar-label"><span>技術面</span><span>${tc}</span></div><div class="bar-track"><div class="bar-fill" style="width:${tc}%"></div></div></div>
-                <div class="bar-row"><div class="bar-label"><span>籌碼面</span><span>${s.scores.chips}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.chips}%"></div></div></div>
-                <div class="bar-row"><div class="bar-label"><span>基本面</span><span>${s.scores.fundamental}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.fundamental}%"></div></div></div>
+                <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">四維評分結構（點指標看折線圖 📈）</div>
+                <div class="bar-row metric-click" style="display:block;" onclick="openTrendModal('${s.ticker}', '${techMetric}')"><div class="bar-label"><span>技術面 📈</span><span>${tc}</span></div><div class="bar-track"><div class="bar-fill" style="width:${tc}%"></div></div></div>
+                <div class="bar-row metric-click" style="display:block;" onclick="openTrendModal('${s.ticker}', 'chips')"><div class="bar-label"><span>籌碼面 📈</span><span>${s.scores.chips}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.chips}%"></div></div></div>
+                <div class="bar-row metric-click" style="display:block;" onclick="openTrendModal('${s.ticker}', 'fund')"><div class="bar-label"><span>基本面 📈</span><span>${s.scores.fundamental}</span></div><div class="bar-track"><div class="bar-fill" style="width:${s.scores.fundamental}%"></div></div></div>
                 <div style="font-size:0.8rem;color:var(--muted);margin-top:8px;">宏觀主題：${themes.length ? themes.join('、') : '中性'}</div>
               </div>
               <div>
@@ -829,6 +1143,7 @@
                 <div style="font-size:0.82rem;color:#cbd5e1;margin-bottom:6px;">MA20: ${s.technical.ma20} ｜ MA60: ${s.technical.ma60} ｜ RSI(14): ${s.technical.rsi14} ｜ 量比: ${s.technical.rvol}x ｜ 20日RS: ${s.technical.rs_20d_pct >= 0 ? '+' : ''}${s.technical.rs_20d_pct}% ｜ 2ATR停損: ${s.technical.stop_ref}</div>
                 <div style="font-size:0.82rem;color:#cbd5e1;margin-bottom:6px;">${formatChipsDetail(s)}</div>
                 <div style="font-size:0.82rem;color:#cbd5e1;">${formatFundDetail(s)}</div>
+                ${refsHtml}
               </div>
               <div>
                 <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">深度入選解讀與風險提示</div>
@@ -847,7 +1162,7 @@
           <tr class="main-row" onclick="openMastersModal('${s.ticker}', '${trackKey}')">
             <td style="white-space:nowrap;"><strong>${idx + 1}.</strong> <a class="ticker-link" href="${links.primary}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><strong>${s.code}</strong> ${s.name}<span class="ext-ico">↗</span></a></td>
             <td class="num">${s.technical.close} <span class="${chgCls}">(${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%)</span></td>
-            <td style="white-space:nowrap;"><span class="score-chip ${scoreClass(fmConf)}">${fmConf.toFixed(1)}%</span><div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">${fmMini}</div></td>
+            <td style="white-space:nowrap;"><span class="score-chip ${scoreClass(fmConf)} metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${fmMetric}')" title="點擊查看四專家信心度折線圖">${fmConf.toFixed(1)}% 📈</span><div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">${fmMini}</div></td>
             <td style="font-size:0.82rem;color:#7dd3fc;">${fmPlan.entry}</td>
             <td style="font-size:0.82rem;color:#fca5a5;">${fmPlan.stop_loss}</td>
             <td style="font-size:0.82rem;color:#86efac;">${fmPlan.take_profit}</td>
@@ -866,7 +1181,7 @@
                 <div class="m-sub">${fmMini} ｜ ${fm.stage_tag}</div>
               </div>
               <div class="m-right">
-                <span class="score-chip ${scoreClass(fmConf)}">${fmConf.toFixed(0)}%</span>
+                <span class="score-chip ${scoreClass(fmConf)} metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${fmMetric}')">${fmConf.toFixed(0)}% 📈</span>
                 <div style="font-size:0.82rem;margin-top:3px;">${s.technical.close} <span class="${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span></div>
               </div>
             </div>
@@ -887,19 +1202,19 @@
                 <div class="m-sub">${s.sector} ｜ 支撐 ${s.technical.support} / 壓力 ${s.technical.resistance}</div>
               </div>
               <div class="m-right">
-                <span class="score-chip ${scoreClass(sc)}">${sc.toFixed(1)}</span>
+                <span class="score-chip ${scoreClass(sc)} metric-click" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${trackKey}')">${sc.toFixed(1)} 📈</span>
                 <div style="font-size:0.82rem;margin-top:3px;">${s.technical.close} <span class="${chgCls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span></div>
               </div>
             </div>
             <div class="m-metrics">
-              <div><span>技術</span><strong>${tc.toFixed(0)}</strong></div>
-              <div><span>籌碼</span><strong>${s.scores.chips.toFixed(0)}</strong></div>
-              <div><span>基本</span><strong>${s.scores.fundamental.toFixed(0)}</strong></div>
-              <div><span>宏觀</span><strong class="${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</strong></div>
+              <div class="metric-click" style="border:none;" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${techMetric}')"><span>技術 📈</span><strong>${tc.toFixed(0)}</strong></div>
+              <div class="metric-click" style="border:none;" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', 'chips')"><span>籌碼 📈</span><strong>${s.scores.chips.toFixed(0)}</strong></div>
+              <div class="metric-click" style="border:none;" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', 'fund')"><span>基本 📈</span><strong>${s.scores.fundamental.toFixed(0)}</strong></div>
+              <div class="metric-click" style="border:none;" onclick="event.stopPropagation(); openTrendModal('${s.ticker}', '${macMetric}')"><span>宏觀 📈</span><strong class="${mc > 0 ? 'pos' : (mc < 0 ? 'neg' : '')}">${mc >= 0 ? '+' : ''}${mc.toFixed(0)}</strong></div>
             </div>
             ${fm ? `<div style="margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <button class="fm-btn" type="button" onclick="event.stopPropagation(); openMastersModal('${s.ticker}', '${trackKey}')">🧠 四專家 ${fmConf.toFixed(0)}%（${fmMini}）</button>
-              <span style="font-size:0.74rem;color:var(--muted);">點開看進場/停損</span>
+              <span style="font-size:0.74rem;color:var(--muted);">點數字看趨勢圖</span>
             </div>` : ''}
             <div class="m-brief">${briefText}${fullText.length > 76 ? '…（點卡片展開）' : ''}</div>
             <div class="m-expand">
@@ -911,6 +1226,7 @@
               <div style="margin-bottom:6px;color:#cbd5e1;"><strong>基本：</strong>${formatFundDetail(s)}</div>
               <div style="margin-bottom:6px;color:#f1f5f9;"><strong>完整解讀：</strong>${fullText}</div>
               <div>${risksHtml}</div>
+              ${refsHtml}
               ${extBtnsHtml}
             </div>
           </div>
@@ -947,8 +1263,21 @@
   }
   function jumpDate(path) { if (path) location.href = path; }
 
+  async function initTrendHistory() {
+    if (location.protocol === 'file:') return;
+    for (const url of ['./score_history.json', '../score_history.json']) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) continue;
+        SCORE_HISTORY = await resp.json();
+        return;
+      } catch (e) {}
+    }
+  }
+
   renderAll();
   initDateSwitcher();
+  initTrendHistory();
 </script>
 </body>
 </html>
