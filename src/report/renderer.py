@@ -268,7 +268,11 @@ def build_macro_card_links(report_data: dict[str, Any]) -> dict[str, Any]:
         out: list[dict[str, Any]] = []
         for p in picks or []:
             links = build_external_links(p)
-            out.append({**p, "url": links["primary"], "chart_url": links["chart"]})
+            tech = p.get("technical") or {
+                "close": p.get("close"),
+                "change_1d_pct": p.get("change_1d_pct"),
+            }
+            out.append({**p, "technical": tech, "url": links["primary"], "chart_url": links["chart"]})
         return out
 
     theme_items: list[dict[str, Any]] = []
