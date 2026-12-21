@@ -2,10 +2,18 @@ name: Daily TW/US Stock Screener
 
 on:
   schedule:
-    # 00:15 UTC = 08:15 Asia/Taipei (Monday to Friday)
-    - cron: '15 0 * * 1-5'
+    # 23:37 UTC Sun-Thu = 07:37 Asia/Taipei Mon-Fri (avoids 00:00 UTC peak queue congestion)
+    - cron: '37 23 * * 0-4'
   workflow_dispatch:
     inputs:
+      skip_if_done:
+        description: 'Skip if today (Asia/Taipei) is already published (used by 08:30 fallback cron)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
       quick_test:
         description: 'Quick smoke test (~20 stocks per market)'
         required: false
@@ -27,28 +35,62 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Checkout source code (main)
-        uses: actions/checkout@v4
-
-      - name: Checkout existing published site (gh-pages) to preserve history
+      - name: Checkout existing published site (gh-pages) to check today status & preserve history
         uses: actions/checkout@v4
         continue-on-error: true
         with:
           ref: gh-pages
           path: existing_site
 
+      - name: Guard - skip if today's dashboard is already published
+        id: guard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SKIP_IF_DONE: ${{ inputs.skip_if_done || 'false' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+
+          tw_today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+          event = os.environ.get("EVENT_NAME", "")
+          skip_flag = (event == "schedule") or (os.environ.get("SKIP_IF_DONE", "false").lower() == "true")
+
+          dates_file = Path("existing_site/dates.json")
+          already_done = False
+          if dates_file.exists():
+              try:
+                  payload = json.loads(dates_file.read_text(encoding="utf-8"))
+                  already_done = (payload.get("latest") == tw_today) or (tw_today in (payload.get("dates") or []))
+              except Exception:
+                  already_done = False
+
+          should_run = not (skip_flag and already_done)
+          print(f"Taipei today={tw_today}, event={event}, skip_flag={skip_flag}, already_done={already_done} -> should_run={should_run}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"should_run={'true' if should_run else 'false'}\n")
+          PY
+
+      - name: Checkout source code (main)
+        if: steps.guard.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+
       - name: Set up Python 3.13
+        if: steps.guard.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
           cache: 'pip'
 
       - name: Install Python dependencies
+        if: steps.guard.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Restore SQLite market cache
+        if: steps.guard.outputs.should_run == 'true'
         uses: actions/cache@v4
         with:
           path: data/market_cache.db
@@ -57,6 +99,7 @@ jobs:
             market-cache-
 
       - name: Run TW/US Dual-Track Cloud Screener
+        if: steps.guard.outputs.should_run == 'true'
         env:
           GAS_BRIDGE_URL: ${{ secrets.GAS_BRIDGE_URL }}
           GAS_BRIDGE_SECRET: ${{ secrets.GAS_BRIDGE_SECRET }}
@@ -70,6 +113,7 @@ jobs:
         run: python -m src.cloud.run_cloud_daily
 
       - name: Deploy static dashboard to gh-pages
+        if: steps.guard.outputs.should_run == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -80,6 +124,7 @@ jobs:
           commit_message: "chore: daily stock dashboard update"
 
       - name: Send Android push notification
+        if: steps.guard.outputs.should_run == 'true'
         continue-on-error: true
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
