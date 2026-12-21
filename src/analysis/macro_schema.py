@@ -193,6 +193,20 @@ def build_theme_stock_recommendations(
                     rank_val = co + (4.0 if is_rep else 0.0)
 
                 tech = s.get("technical") or {}
+                fm = s.get("four_masters") or {}
+                fm_compact = (
+                    {
+                        "scores": fm.get("scores") or {},
+                        "swing_confidence_pct": fm.get("swing_confidence_pct"),
+                        "core_confidence_pct": fm.get("core_confidence_pct"),
+                        "stage_tag": fm.get("stage_tag", ""),
+                        "allocation_hint": fm.get("allocation_hint", ""),
+                    }
+                    if fm.get("scores")
+                    else None
+                )
+                close_v = round(float(tech.get("close") or 0.0), 2)
+                chg_v = round(float(tech.get("change_1d_pct") or 0.0), 2)
                 scored.append(
                     (
                         rank_val,
@@ -202,10 +216,13 @@ def build_theme_stock_recommendations(
                             "name": s.get("name", c),
                             "market": s.get("market", "US"),
                             "exchange": s.get("exchange", ""),
-                            "close": round(float(tech.get("close") or 0.0), 2),
-                            "change_1d_pct": round(float(tech.get("change_1d_pct") or 0.0), 2),
+                            "close": close_v,
+                            "change_1d_pct": chg_v,
+                            "technical": {"close": close_v, "change_1d_pct": chg_v},
                             "swing_score": round(sw, 1),
                             "core_score": round(co, 1),
+                            "scores": dict(s.get("scores") or {}),
+                            "four_masters": fm_compact,
                             "in_top_list": s["ticker"] in selected,
                         },
                     )
