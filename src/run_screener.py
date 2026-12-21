@@ -21,6 +21,7 @@ from src.analysis.scoring import backcompute_recent_history, evaluate_stock
 from src.analysis.technical import compute_technical_metrics
 from src.data.cache_db import MarketCacheDB
 from src.data.macro_indicators import fetch_macro_indicators
+from src.data.stock_news import fetch_stock_news_batch
 from src.data.tw_fetcher import (
     batch_download_prices,
     enrich_tw_chips_with_finmind,
@@ -291,6 +292,13 @@ def run_pipeline(
                 "market": item["market"],
                 "records": recs,
             }
+
+    # Fetch company-specific news, outlook & material announcement links for all selected stocks
+    company_news_map = fetch_stock_news_batch(list(selected_tickers.values()), max_workers=10, max_items=3)
+    for bucket in (watchlist_results, tw_swing, tw_core, us_swing, us_core):
+        for item in bucket:
+            if item["ticker"] in company_news_map:
+                item["reference_links"] = company_news_map[item["ticker"]]
 
     if backcomputed_map:
         (report_dir / "backcomputed_history.json").write_text(
