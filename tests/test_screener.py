@@ -375,6 +375,72 @@ def test_macro_indicators_parsers_and_four_masters(tmp_path: Path):
     assert "台灣景氣對策信號燈" in html
     assert "四位投資專家綜合分析與價位預判" in md
     assert "預判進場價格區間" in md
+    assert "trendModal" in html
+    assert "openTrendModal" in html
+    assert "score_history.json" in html
+
+
+def test_stock_references_and_score_history_backfill(tmp_path: Path):
+    import json
+    from src.report.renderer import build_stock_references
+    from src.report.site_builder import build_score_history
+
+    stock = {
+        "ticker": "2330.TW",
+        "code": "2330",
+        "market": "TW",
+        "name": "台積電",
+        "sector": "半導體業",
+        "exchange": "TWSE",
+        "macro": {"themes_swing": ["AI 與先進半導體龍頭 (+6)"]},
+    }
+    news = [
+        {"source": "CNBC", "title": "TSMC 2330 expands advanced packaging capacity", "url": "https://example.com/tsmc"},
+        {"source": "BBC", "title": "Global semiconductor demand hits record", "url": "https://example.com/semi"},
+    ]
+    refs = build_stock_references(stock, news)
+    assert any(r["category"] == "籌碼依據" and "institutional-trading" in r["url"] for r in refs)
+    assert any(r["category"] == "財報營收" and "revenue" in r["url"] for r in refs)
+    assert any(r["url"] == "https://example.com/tsmc" for r in refs)
+
+    # Simulate archived gh-pages HTML from an older date + newer selection_data.json
+    existing_site = tmp_path / "existing_site"
+    (existing_site / "2026-12-16").mkdir(parents=True)
+    archived_payload = {
+        "run_date": "2026-12-16",
+        "watchlist": [
+            {
+                "ticker": "2330.TW", "code": "2330", "name": "台積電", "market": "TW",
+                "swing_score": 60.0, "core_score": 80.0,
+                "technical": {"close": 2010.0},
+                "scores": {"swing_tech": 55.0, "core_tech": 72.0, "chips": 50.0, "fundamental": 98.0, "macro_swing": 6.0, "macro_core": 5.0},
+                "four_masters": {"swing_confidence_pct": 64.0, "core_confidence_pct": 75.0, "scores": {"buffett": 4.5, "livermore": 3.0, "li_zhenyu": 4.0, "you_tinghao": 2.0}},
+            }
+        ],
+        "tw_swing": [], "tw_core": [], "us_swing": [], "us_core": [],
+    }
+    (existing_site / "2026-12-16" / "index.html").write_text(
+        f"<script>\n  const REPORT_DATA = {json.dumps(archived_payload, ensure_ascii=False)};\n</script>",
+        encoding="utf-8",
+    )
+
+    reports_root = tmp_path / "reports"
+    (reports_root / "2026-12-17").mkdir(parents=True)
+    newer_payload = {**archived_payload, "run_date": "2026-12-17"}
+    newer_payload["watchlist"] = [{**archived_payload["watchlist"][0], "swing_score": 68.5}]
+    (reports_root / "2026-12-17" / "selection_data.json").write_text(
+        json.dumps(newer_payload, ensure_ascii=False), encoding="utf-8"
+    )
+
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    hist_path = build_score_history(reports_root, site_dir, existing_site_dir=existing_site)
+    hist = json.loads(hist_path.read_text(encoding="utf-8"))
+    recs = hist["stocks"]["2330.TW"]["records"]
+    assert [r["d"] for r in recs] == ["2026-12-16", "2026-12-17"]
+    assert recs[0]["b"] == 4.5
+    assert recs[1]["swing"] == 68.5
+
 
 
 
