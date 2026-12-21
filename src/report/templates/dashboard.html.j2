@@ -282,6 +282,35 @@
     .trend-mini-table th, .trend-mini-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
     .trend-mini-table th { background: var(--surface-2); color: var(--muted); font-weight: 600; cursor: default; }
 
+    /* Top Card Source Links & Bottom Methodology Section */
+    .inline-src-link {
+      color: #7dd3fc; text-decoration: none; font-size: 0.74rem; font-weight: 600;
+      margin-left: 6px; padding: 1px 6px; border-radius: 5px;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28);
+      white-space: nowrap;
+    }
+    .inline-src-link:hover { background: rgba(56, 189, 248, 0.24); color: #e0f2fe; }
+    .formula-section {
+      margin-top: 28px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 20px;
+    }
+    .formula-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px; margin-top: 12px;
+    }
+    .formula-card {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; font-size: 0.82rem; color: #cbd5e1;
+    }
+    .formula-card h4 { font-size: 0.92rem; color: var(--accent); margin-bottom: 8px; }
+    .formula-eq {
+      background: rgba(56, 189, 248, 0.08); border-left: 3px solid var(--accent);
+      padding: 6px 9px; margin: 6px 0 8px; border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem; color: #e2e8f0;
+    }
+    .formula-card ul { margin-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+
     .disclaimer {
       margin-top: 24px; padding: 12px 14px; border-radius: 10px;
       background: rgba(148,163,184,0.07); color: var(--muted); font-size: 0.78rem;
@@ -364,6 +393,19 @@
   <div class="card" style="margin-bottom: 16px; border-color: rgba(56,189,248,0.38);">
     <div class="card-title"><span>🎯 今日總覽與策略建議</span><span class="badge badge-info">AI 深度融合</span></div>
     <p style="font-size: 0.9rem; color: #e2e8f0; white-space: pre-line;">{{ data.executive_overview }}</p>
+    {% if data.macro_card_links and data.macro_card_links.executive_refs %}
+    <div class="ref-section">
+      <div class="ref-title">🔗 本日策略主要參考來源</div>
+      <div class="ref-list">
+        {% for ref in data.macro_card_links.executive_refs %}
+        <a class="ref-item" href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">
+          <span class="ref-cat ref-cat-news">{{ ref.source }}</span>
+          <span>{{ ref.title[:84] }}{{ '…' if ref.title|length > 84 else '' }} ↗</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -374,9 +416,23 @@
         <span class="badge badge-warn">利率：{{ data.macro.market_regime.rate_direction }}</span>
       </div>
       <p style="font-size: 0.86rem; color: #cbd5e1; margin-bottom: 8px;">{{ data.macro.market_regime.key_summary }}</p>
+      {% if data.macro_card_links and data.macro_card_links.regime_refs %}
+      <div class="ref-section">
+        <div class="ref-title">🔗 宏觀與地緣參考新聞</div>
+        <div class="ref-list">
+          {% for ref in data.macro_card_links.regime_refs[:3] %}
+          <a class="ref-item" href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">
+            <span class="ref-cat ref-cat-news">{{ ref.source }}</span>
+            <span>{{ ref.title[:68] }}{{ '…' if ref.title|length > 68 else '' }} ↗</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}
       <div style="font-size: 0.76rem; color: var(--muted);">
         來源：{{ data.macro.sources | join(' / ') if data.macro.sources else '本地量化模式' }}
       </div>
+      {% endif %}
     </div>
 
     <div class="card">
@@ -397,11 +453,20 @@
     <div class="card">
       <div class="card-title"><span>📅 未來關鍵事件與風險</span></div>
       <ul class="event-list">
-        {% for ev in data.macro.upcoming_events %}
-          <li>• {{ ev }}</li>
+        {% if data.macro_card_links and data.macro_card_links.event_items %}
+          {% for ev in data.macro_card_links.event_items %}
+          <li>
+            • {{ ev.text }}
+            <a class="inline-src-link" href="{{ ev.url }}" target="_blank" rel="noopener noreferrer">{{ ev.source }} ↗</a>
+          </li>
+          {% endfor %}
         {% else %}
-          <li style="color: var(--muted);">近期無標註之重大宏觀事件。</li>
-        {% endfor %}
+          {% for ev in data.macro.upcoming_events %}
+            <li>• {{ ev }}</li>
+          {% else %}
+            <li style="color: var(--muted);">近期無標註之重大宏觀事件。</li>
+          {% endfor %}
+        {% endif %}
       </ul>
     </div>
   </div>
@@ -459,11 +524,11 @@
       {% endif %}
       {% if s.reference_links %}
       <div class="ref-section">
-        <div class="ref-title">🔗 外部參考資訊依據</div>
+        <div class="ref-title">🔗 公司重訊、展望與股價催化新聞</div>
         <div class="ref-list">
           {% for ref in s.reference_links[:4] %}
           <a class="ref-item" href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">
-            <span class="ref-cat {{ 'ref-cat-news' if '新聞' in ref.category else '' }}">{{ ref.category }}</span>
+            <span class="ref-cat {{ 'ref-cat-news' if ('新聞' in ref.category or '展望' in ref.category or '重訊' in ref.category or '公告' in ref.category) else '' }}">{{ ref.category }}</span>
             <span>{{ ref.label }} ↗</span>
           </a>
           {% endfor %}
@@ -582,6 +647,56 @@
     </div>
   </div>
 
+  <!-- Methodology & Scoring Formula Reference -->
+  <section class="formula-section" id="methodology">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <h3 style="font-size:1.05rem;font-weight:800;color:var(--text);">📐 指標分數介紹與計算公式說明</h3>
+      <span style="font-size:0.78rem;color:var(--muted);">所有評分皆以公開量化數據透明計算（點擊上方任一分數即可檢視歷史折線趨勢）</span>
+    </div>
+    <div class="formula-grid">
+      <div class="formula-card">
+        <h4>1️⃣ 雙軌綜合總分（0 ～ 100 分）</h4>
+        <div class="formula-eq">
+          短線波段 (Swing) = 0.45×技術(短) + 0.35×籌碼 + 0.10×基本 + 宏觀加減權<br/>
+          中長核心 (Core) &nbsp;= 0.55×基本 + 0.20×技術(長) + 0.15×籌碼 + 宏觀加減權
+        </div>
+        <ul>
+          <li><strong>短線波段濾網</strong>：技術面(短) ≥ 50、基本面底線 ≥ 30、20 日月線乖離率 ≤ +18%（避免盲目追高過度延伸標的）。</li>
+          <li><strong>中長核心濾網</strong>：基本面 ≥ 55 且近期 EPS 須為正數，偏向高品質成長與安全邊際標的。</li>
+          <li><strong>風險關鍵價位</strong>：支撐位取近 20 日低點與月線 ATR 緩衝；2ATR 停損參考 = 收盤價 − 2 × ATR(14)。</li>
+        </ul>
+      </div>
+
+      <div class="formula-card">
+        <h4>2️⃣ 四大面向評分邏輯（各 0 ～ 100 分）</h4>
+        <ul>
+          <li><strong>技術面（短／長波分算）</strong>：短波（基準 30）評估 MA5/20/60 多頭排列、RSI(14) 52–72 動能帶、MACD 柱狀體擴張、KD(9,3,3) 金叉、量比 RVOL ≥ 1.35、相對大盤 20 日超額報酬 RS 及突破 20 日高點（RSI &gt; 78 或乖離 &gt; 15% 扣分）；長波（基準 40）側重站穩 MA200/MA120、MA60 &gt; MA200 與合理回測位階。</li>
+          <li><strong>籌碼面（基準 50）</strong>：
+            <br/>• <em>台股</em>：5 日三大法人買賣超佔成交量比、外資＋投信「土洋合買」、投信／外資連買天數、融資減法人接加分（融資暴增法人賣扣分）、高券資比軋空加分。
+            <br/>• <em>美股</em>：機構持股健康區間（60%–95%）、華爾街分析師共識評等、目標價潛在空間、放空比例（Short % Float ≥ 12% 扣分）與近期內部人淨買進。</li>
+          <li><strong>基本面（基準 45）</strong>：
+            <br/>• <em>台股</em>：月營收 YoY / MoM 年月雙增、累計營收 YoY、單季 EPS、營業利益率、合理 PE（8–22x）與殖利率保護。
+            <br/>• <em>美股</em>：營收／盈餘成長率、ROE（≥ 20% 強加分）、營業利益率、自由現金流殖利率 FCF Yield、負債比 D/E、Forward PE 與 PEG；鷹派高利率期加重檢驗 FCF 與低負債。</li>
+          <li><strong>宏觀與地緣政治加減權（-15 ～ +15）</strong>：依當日國外一手與台灣新聞萃取順逆風主題（如軍工、資安、AI、高利率金融、高槓桿逆風等）與點名個股加減分（長波權重 × 0.85），上下限鎖定於 ±15 分。</li>
+        </ul>
+      </div>
+
+      <div class="formula-card">
+        <h4>3️⃣ 四位投資專家心法（1 ～ 5 分）與綜合信心度 %</h4>
+        <div class="formula-eq">
+          短波信心度 (%) = (0.10×巴 + 0.45×李 + 0.20×鎮 + 0.25×游) / 5 × 100%<br/>
+          長波信心度 (%) = (0.35×巴 + 0.15×李 + 0.30×鎮 + 0.20×游) / 5 × 100%
+        </div>
+        <ul>
+          <li><strong>🏛️ 巴菲特（護城河與安全邊際）</strong>：<code>2.0 + (基本面 − 45) / 22</code>，再依 ROE ≥ 18%、營業利益率、FCF Yield 與 PE 位階（≤ 20x 加分、≥ 50x 扣分）微調至 1–5 分。</li>
+          <li><strong>⚡ 李佛摩（關鍵點與紀律風控）</strong>：<code>1.5 + (0.65×技術短 + 0.35×籌碼 − 35) / 17.5</code>，搭配 20/60MA 多頭結構與關鍵點量能突破加減分；短波停損嚴格界定在 <strong>-5% ～ -9%</strong> 支撐跌破位，目標價採風險報酬比 ≥ 2.2x 並附 10MA 移動停利。</li>
+          <li><strong>🌐 李鎮宇（利率定錨與估值階段）</strong>：對照即時 <strong>10 年期美債殖利率 (^TNX)</strong>，比較盈餘殖利率 (100/PE) 與成長動能是否跑贏資金成本，區分「獲利推動期」與「高利率估值修正風險」，並結合總經主題與負債比給分。</li>
+          <li><strong>🧭 游庭皓（景氣循環與水位控管）</strong>：台股對照 <strong>國發會景氣對策信號燈</strong>（藍燈 5.0 分／建議水位 80–90% → 綠燈 3.5 分／60–70% → 黃紅燈 2.5 分／45–55% → 紅燈 2.0 分／35–45%）；美股對照 <strong>美國 ISM 製造業 PMI</strong> 與 10Y 美債調節，高檔景氣時對低波動／高息標的給予防禦加分。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <div class="disclaimer">
     免責聲明：本報表由量化引擎結合公開金融資料（TWSE/TPEX OpenAPI、FinMind、yfinance）與個人每日新聞簡報彙整，僅供研究初篩輔助，不構成任何投資建議。
   </div>
@@ -690,11 +805,11 @@
     if (!refs.length) return '';
     return `
       <div class="ref-section">
-        <div class="ref-title">🔗 選股依據與外部參考資訊</div>
+        <div class="ref-title">🔗 公司重訊、展望與股價催化新聞</div>
         <div class="ref-list">
           ${refs.map(r => `
             <a class="ref-item" href="${r.url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
-              <span class="ref-cat ${String(r.category || '').includes('新聞') ? 'ref-cat-news' : ''}">${r.category}</span>
+              <span class="ref-cat ${String(r.category || '').includes('新聞') || String(r.category || '').includes('展望') || String(r.category || '').includes('重訊') || String(r.category || '').includes('公告') ? 'ref-cat-news' : ''}">${r.category}</span>
               <span>${r.label} ↗</span>
             </a>
           `).join('')}
