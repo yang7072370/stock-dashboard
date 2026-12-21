@@ -17,6 +17,12 @@
 - **近期關鍵催化劑與風險事件**：
 {% for ev in data.macro.upcoming_events %}  - {{ ev }}
 {% endfor %}
+{% if data.macro.expert_observations and data.macro.expert_observations.experts %}
+### 🎙️ 李鎮宇 ＆ 游庭皓 每日公開市場觀察
+{% for ek in ['li_zhenyu', 'you_tinghao'] %}{% set info = data.macro.expert_observations.experts.get(ek) %}{% if info %}
+- **{{ info.name }}（{{ info.role }}）**：{% if info.has_update %}{{ info.summary }}（{% for it in info['items'] %}[{{ it.source }}]({{ it.url }}){% if not loop.last %} / {% endif %}{% endfor %}）{% else %}今日無更新{% endif %}
+{% endif %}{% endfor %}
+{% endif %}
 
 ---
 
