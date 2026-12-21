@@ -130,6 +130,13 @@ def main() -> None:
         except Exception as exc:
             logger.warning("Gemini Search Grounding failed (%s); falling back to quantitative baseline.", exc)
 
+    # Collect raw RSS article links across briefings so individual stocks can cite real source URLs
+    collected_news_refs: list[dict[str, str]] = []
+    for b in briefings:
+        for it in b.get("items") or []:
+            if it.get("url") and it.get("title"):
+                collected_news_refs.append(it)
+
     if briefings and gemini_key:
         try:
             sector_map = load_sector_mapping(ROOT_DIR / "config" / "sector_mapping.yaml")
@@ -139,8 +146,10 @@ def main() -> None:
                 valid_themes=sector_map,
                 run_date=run_date,
             )
+            if collected_news_refs:
+                macro_ctx["news_references"] = collected_news_refs[:80]
             macro_path.write_text(json.dumps(macro_ctx, ensure_ascii=False, indent=2), encoding="utf-8")
-            logger.info("Extracted macro context from %d briefing(s)", len(briefings))
+            logger.info("Extracted macro context from %d briefing(s) (%d news links)", len(briefings), len(collected_news_refs))
         except Exception as exc:
             logger.warning("Macro extraction step failed (%s); falling back to quantitative baseline.", exc)
             macro_path = None
@@ -170,8 +179,12 @@ def main() -> None:
         except Exception as exc:
             logger.warning("Gemini commentary generation failed (%s); keeping quantitative summaries.", exc)
 
-    # Ensure site/ includes today + all preserved historical dates
-    site_res = build_static_site(ROOT_DIR / "reports", ROOT_DIR / "site")
+    # Ensure site/ includes today + all preserved historical dates + accumulated score_history.json
+    site_res = build_static_site(
+        ROOT_DIR / "reports",
+        ROOT_DIR / "site",
+        existing_site_dir=existing_site if existing_site.exists() else None,
+    )
     logger.info("Static site ready with %d dates: %s", len(site_res["dates"]), site_res["dates"][:5])
 
     # 5. Send HTML Daily Report directly to Gmail (prefer GAS bridge, fallback to SMTP)
