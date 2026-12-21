@@ -103,14 +103,20 @@ def _snapshot_from_stock(run_date: str, s: dict[str, Any]) -> dict[str, Any]:
 def _ingest_report_data_into_history(
     stocks_map: dict[str, dict[str, Any]], report_data: dict[str, Any]
 ) -> None:
+    from src.analysis.four_masters import evaluate_four_masters
+
     run_date = str(report_data.get("run_date") or "").strip()
     if len(run_date) != 10:
         return
+    macro_ind = report_data.get("macro_indicators")
     for bucket in ("watchlist", "tw_swing", "tw_core", "us_swing", "us_core"):
         for s in report_data.get(bucket) or []:
             ticker = str(s.get("ticker") or "").strip()
             if not ticker:
                 continue
+            # Backfill four_masters for ranks #11-#12 on archived days that had macro_indicators
+            if not s.get("four_masters") and macro_ind and s.get("technical") and s.get("scores"):
+                s = {**s, "four_masters": evaluate_four_masters(s, macro_ind)}
             entry = stocks_map.setdefault(
                 ticker,
                 {
